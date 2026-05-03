@@ -1,22 +1,23 @@
 {
-  "cycle_id": "cycle_20260406_054944",
-  "runs_root": "/home/lurch/YOLO-Bad-Triangle/outputs/framework_runs/cycle_20260406_054944",
-  "generated_at": "2026-04-07T10:49:13.781716",
+  "cycle_id": "cycle_20260326_112654",
+  "runs_root": "/Users/lurch/ml-labs/YOLO-Bad-Triangle/outputs/framework_runs/cycle_20260326_112654",
+  "generated_at": "2026-03-26T23:01:13.324905",
+  "pipeline_profile": "yolo11n_lab_v1",
+  "authoritative_metric": "mAP50",
   "ranking_source": "phase4_map50",
   "worst_attack": "deepfool",
   "worst_attack_params": {
     "attack.params.epsilon": 0.1,
     "attack.params.steps": 50
   },
-  "baseline_mAP50": 0.600159,
-  "attacked_mAP50": 0.218414,
-  "worst_attack_damage_pct": 63.61,
+  "baseline_mAP50": 0.598366,
+  "attacked_mAP50": 0.218773,
+  "worst_attack_damage_pct": 63.44,
   "weakest_defense": "c_dog",
-  "weakest_defense_recovery": 0.014,
+  "weakest_defense_recovery": -0.2391,
   "all_attack_avg_recovery": {
-    "deepfool": 0.2197,
-    "dispersion_reduction": 0.0264,
-    "square": -0.1929
+    "blur": -0.1001,
+    "deepfool": -0.1734
   },
   "checkpoint_path": ""
 }
