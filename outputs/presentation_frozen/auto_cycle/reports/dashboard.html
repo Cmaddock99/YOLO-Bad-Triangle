@@ -62,8 +62,8 @@
 <body>
 
 <h1>YOLO Adversarial Robustness Dashboard</h1>
-<div class="subtitle">Pipeline profile: unknown &nbsp;·&nbsp; Model: yolo
-  &nbsp;·&nbsp; 1 report(s) &nbsp;·&nbsp; Generated: 2026-05-03 20:08 UTC</div>
+<div class="subtitle">Pipeline profile: yolo11n_lab_v1 &nbsp;·&nbsp; Model: yolo
+  &nbsp;·&nbsp; 1 report(s) &nbsp;·&nbsp; Generated: 2026-05-01 06:27 UTC</div>
 
 <details>
   <summary>About this research</summary>
@@ -136,22 +136,22 @@
         </div>
         <div class="card">
             <div class="card-title">Baseline Detections</div>
-            <div class="card-value" style="color:#2ca02c">1437</div>
+            <div class="card-value" style="color:#2ca02c">1576</div>
             <div class="card-sub">clean images, no attack</div>
         </div>
         <div class="card">
             <div class="card-title">Strongest Attack</div>
-            <div class="card-value" style="color:#C44E52">EOT_PGD</div>
-            <div class="card-sub">−94.5% detections</div>
+            <div class="card-value" style="color:#C44E52">DEEPFOOL</div>
+            <div class="card-sub">−100.0% detections</div>
         </div>
         <div class="card">
             <div class="card-title">Best Defense (latest)</div>
-            <div class="card-value" style="color:#E377C2">jpeg_preprocess</div>
-            <div class="card-sub">vs blur: −62.5%</div>
+            <div class="card-value" style="color:#E377C2">median_preprocess</div>
+            <div class="card-sub">vs square: −93.1%</div>
         </div></div>
 
 
-<h2>Latest Sweep — Defense Heatmap (Mar 26 11:26)</h2>
+<h2>Latest Sweep — Defense Heatmap (Apr 30 13:58)</h2>
 <div class="chart-box">
   <div id="heatmap" style="height:320px"></div>
 </div>
@@ -176,88 +176,67 @@
         </thead>
         <tbody>
         <tr>
-            <td><span class="badge attack">blur</span></td>
-            <td><span class="badge defense">jpeg_preprocess</span></td>
-            <td style="color:#c0392b; font-weight:600">62.5%</td>
-            <td>539</td>
-            <td>0.7314</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">blur</span></td>
-            <td><span class="badge defense">bit_depth</span></td>
-            <td style="color:#c0392b; font-weight:600">62.6%</td>
-            <td>538</td>
-            <td>0.7338</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">blur</span></td>
+            <td><span class="badge attack">square</span></td>
             <td><span class="badge defense">Median Filter</span></td>
-            <td style="color:#c0392b; font-weight:600">69.1%</td>
-            <td>444</td>
-            <td>0.7412</td>
+            <td style="color:#c0392b; font-weight:600">93.1%</td>
+            <td>109</td>
+            <td>0.6603</td>
         </tr>
         <tr>
-            <td><span class="badge attack">blur</span></td>
-            <td><span class="badge defense">DPC-UNet (c_dog)</span></td>
-            <td style="color:#c0392b; font-weight:600">79.5%</td>
-            <td>294</td>
-            <td>0.7155</td>
+            <td><span class="badge attack">square</span></td>
+            <td><span class="badge defense">bit_depth</span></td>
+            <td style="color:#c0392b; font-weight:600">93.8%</td>
+            <td>97</td>
+            <td>0.6981</td>
+        </tr>
+        <tr>
+            <td><span class="badge attack">square</span></td>
+            <td><span class="badge defense">jpeg_preprocess</span></td>
+            <td style="color:#c0392b; font-weight:600">95.1%</td>
+            <td>77</td>
+            <td>0.6939</td>
+        </tr>
+        <tr>
+            <td><span class="badge attack">dispersion_reduction</span></td>
+            <td><span class="badge defense">Median Filter</span></td>
+            <td style="color:#c0392b; font-weight:600">96.6%</td>
+            <td>54</td>
+            <td>0.694</td>
+        </tr>
+        <tr>
+            <td><span class="badge attack">dispersion_reduction</span></td>
+            <td><span class="badge defense">jpeg_preprocess</span></td>
+            <td style="color:#c0392b; font-weight:600">98.2%</td>
+            <td>29</td>
+            <td>0.6891</td>
+        </tr>
+        <tr>
+            <td><span class="badge attack">dispersion_reduction</span></td>
+            <td><span class="badge defense">bit_depth</span></td>
+            <td style="color:#c0392b; font-weight:600">98.6%</td>
+            <td>22</td>
+            <td>0.6898</td>
         </tr>
         <tr>
             <td><span class="badge attack">deepfool</span></td>
             <td><span class="badge defense">bit_depth</span></td>
-            <td style="color:#c0392b; font-weight:600">81.8%</td>
-            <td>262</td>
-            <td>0.7367</td>
+            <td style="color:#c0392b; font-weight:600">100.0%</td>
+            <td>0</td>
+            <td>—</td>
         </tr>
         <tr>
             <td><span class="badge attack">deepfool</span></td>
             <td><span class="badge defense">jpeg_preprocess</span></td>
-            <td style="color:#c0392b; font-weight:600">84.4%</td>
-            <td>224</td>
-            <td>0.7485</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">deepfool</span></td>
-            <td><span class="badge defense">DPC-UNet (c_dog)</span></td>
-            <td style="color:#c0392b; font-weight:600">92.2%</td>
-            <td>112</td>
-            <td>0.7355</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">eot_pgd</span></td>
-            <td><span class="badge defense">bit_depth</span></td>
-            <td style="color:#c0392b; font-weight:600">94.8%</td>
-            <td>75</td>
-            <td>0.7831</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">eot_pgd</span></td>
-            <td><span class="badge defense">jpeg_preprocess</span></td>
-            <td style="color:#c0392b; font-weight:600">94.9%</td>
-            <td>74</td>
-            <td>0.765</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">eot_pgd</span></td>
-            <td><span class="badge defense">DPC-UNet (c_dog)</span></td>
-            <td style="color:#c0392b; font-weight:600">95.5%</td>
-            <td>64</td>
-            <td>0.7285</td>
+            <td style="color:#c0392b; font-weight:600">100.0%</td>
+            <td>0</td>
+            <td>—</td>
         </tr>
         <tr>
             <td><span class="badge attack">deepfool</span></td>
             <td><span class="badge defense">Median Filter</span></td>
-            <td style="color:#c0392b; font-weight:600">95.8%</td>
-            <td>61</td>
-            <td>0.6975</td>
-        </tr>
-        <tr>
-            <td><span class="badge attack">eot_pgd</span></td>
-            <td><span class="badge defense">Median Filter</span></td>
-            <td style="color:#c0392b; font-weight:600">95.8%</td>
-            <td>60</td>
-            <td>0.7735</td>
+            <td style="color:#c0392b; font-weight:600">100.0%</td>
+            <td>0</td>
+            <td>—</td>
         </tr></tbody>
     </table>
     </div>
@@ -281,7 +260,7 @@ const dark = {
   margin: { t: 20, r: 20, b: 50, l: 140 },
 };
 if (document.getElementById("heatmap")) {
-  Plotly.newPlot("heatmap", [{"type": "heatmap", "x": ["blur", "deepfool", "eot_pgd"], "y": ["bit_depth", "DPC-UNet (c_dog)", "jpeg_preprocess", "Median Filter"], "z": [[62.6, 81.8, 94.8], [79.5, 92.2, 95.5], [62.5, 84.4, 94.9], [69.1, 95.8, 95.8]], "text": [["62.6%<br>538 detections", "81.8%<br>262 detections", "94.8%<br>75 detections"], ["79.5%<br>294 detections", "92.2%<br>112 detections", "95.5%<br>64 detections"], ["62.5%<br>539 detections", "84.4%<br>224 detections", "94.9%<br>74 detections"], ["69.1%<br>444 detections", "95.8%<br>61 detections", "95.8%<br>60 detections"]], "hovertemplate": "<b>%{x}</b> + <b>%{y}</b><br>Drop: %{z}%<extra></extra>", "colorscale": [[0, "#27ae60"], [0.5, "#f39c12"], [1, "#c0392b"]], "zmin": 0, "zmax": 100, "showscale": true, "colorbar": {"title": "Detection Drop %"}, "texttemplate": "%{text}", "textfont": {"size": 12, "color": "white"}}],
+  Plotly.newPlot("heatmap", [{"type": "heatmap", "x": ["deepfool", "dispersion_reduction", "square"], "y": ["bit_depth", "jpeg_preprocess", "Median Filter"], "z": [[100.0, 98.6, 93.8], [100.0, 98.2, 95.1], [100.0, 96.6, 93.1]], "text": [["100.0%<br>0 detections", "98.6%<br>22 detections", "93.8%<br>97 detections"], ["100.0%<br>0 detections", "98.2%<br>29 detections", "95.1%<br>77 detections"], ["100.0%<br>0 detections", "96.6%<br>54 detections", "93.1%<br>109 detections"]], "hovertemplate": "<b>%{x}</b> + <b>%{y}</b><br>Drop: %{z}%<extra></extra>", "colorscale": [[0, "#27ae60"], [0.5, "#f39c12"], [1, "#c0392b"]], "zmin": 0, "zmax": 100, "showscale": true, "colorbar": {"title": "Detection Drop %"}, "texttemplate": "%{text}", "textfont": {"size": 12, "color": "white"}}],
     Object.assign({}, dark, {
       margin: { t: 20, r: 120, b: 60, l: 160 },
       xaxis: Object.assign({}, dark.xaxis, { title: "Attack" }),
@@ -292,7 +271,7 @@ if (document.getElementById("heatmap")) {
 }
 
 if (document.getElementById("attack-bars")) {
-  Plotly.newPlot("attack-bars", [{"x": ["blur", "deepfool", "eot_pgd", "fgsm", "pgd", "square"], "y": [62.4, 82.8, 94.5, 94.4, 93.8, 93.7], "type": "bar", "marker": {"color": ["#55A868", "#C44E52", "#999999", "#4C72B0", "#DD8452", "#999999"]}, "text": ["62.4%", "82.8%", "94.5%", "94.4%", "93.8%", "93.7%"], "textposition": "outside"}],
+  Plotly.newPlot("attack-bars", [{"x": ["blur", "deepfool", "dispersion_reduction", "eot_pgd", "fgsm", "pgd", "square"], "y": [94.2, 100.0, 98.9, 97.3, 94.0, 93.7, 94.0], "type": "bar", "marker": {"color": ["#55A868", "#C44E52", "#999999", "#999999", "#4C72B0", "#DD8452", "#999999"]}, "text": ["94.2%", "100.0%", "98.9%", "97.3%", "94.0%", "93.7%", "94.0%"], "textposition": "outside"}],
     Object.assign({}, dark, {
       margin: { t: 20, r: 20, b: 50, l: 60 },
       yaxis: Object.assign({}, dark.yaxis, {
@@ -306,7 +285,7 @@ if (document.getElementById("attack-bars")) {
 }
 
 if (document.getElementById("trend")) {
-  Plotly.newPlot("trend", [{"x": ["Mar 26 11:26"], "y": [62.6], "name": "blur + bit_depth", "mode": "lines+markers", "line": {"color": "#55A868", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [79.5], "name": "blur + DPC-UNet (c_dog)", "mode": "lines+markers", "line": {"color": "#55A868", "width": 2}, "marker": {"size": 8, "symbol": "circle"}}, {"x": ["Mar 26 11:26"], "y": [62.5], "name": "blur + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#55A868", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [69.1], "name": "blur + Median Filter", "mode": "lines+markers", "line": {"color": "#55A868", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [81.8], "name": "deepfool + bit_depth", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [92.2], "name": "deepfool + DPC-UNet (c_dog)", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "circle"}}, {"x": ["Mar 26 11:26"], "y": [84.4], "name": "deepfool + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [95.8], "name": "deepfool + Median Filter", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [94.8], "name": "eot_pgd + bit_depth", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [95.5], "name": "eot_pgd + DPC-UNet (c_dog)", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "circle"}}, {"x": ["Mar 26 11:26"], "y": [94.9], "name": "eot_pgd + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Mar 26 11:26"], "y": [95.8], "name": "eot_pgd + Median Filter", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}],
+  Plotly.newPlot("trend", [{"x": ["Apr 30 13:58"], "y": [100.0], "name": "deepfool + bit_depth", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [100.0], "name": "deepfool + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [100.0], "name": "deepfool + Median Filter", "mode": "lines+markers", "line": {"color": "#C44E52", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [98.6], "name": "dispersion_reduction + bit_depth", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [98.2], "name": "dispersion_reduction + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [96.6], "name": "dispersion_reduction + Median Filter", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [93.8], "name": "square + bit_depth", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [95.1], "name": "square + jpeg_preprocess", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}, {"x": ["Apr 30 13:58"], "y": [93.1], "name": "square + Median Filter", "mode": "lines+markers", "line": {"color": "#999999", "width": 2}, "marker": {"size": 8, "symbol": "square"}}],
     Object.assign({}, dark, {
       margin: { t: 20, r: 20, b: 60, l: 60 },
       yaxis: Object.assign({}, dark.yaxis, {

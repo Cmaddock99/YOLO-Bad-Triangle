@@ -1,195 +1,189 @@
 {
-  "cycle_id": "cycle_20260326_112654",
-  "started_at": "2026-03-26T11:26:54.577874",
-  "finished_at": "2026-03-26T23:01:13.324905",
-  "pipeline_semantics": "legacy_unknown",
+  "cycle_id": "cycle_20260430_135845",
+  "started_at": "2026-04-30T13:58:45.713873",
+  "finished_at": "2026-05-01T15:13:02.628217",
+  "pipeline_semantics": "attack_then_defense",
   "pipeline_profile": "yolo11n_lab_v1",
   "authoritative_metric": "mAP50",
   "top_attacks": [
-    "deepfool",
-    "blur",
-    "eot_pgd"
+    "square",
+    "dispersion_reduction",
+    "deepfool"
   ],
   "top_defenses": [
-    "bit_depth",
     "jpeg_preprocess",
-    "median_preprocess",
-    "c_dog"
+    "bit_depth",
+    "median_preprocess"
   ],
   "best_attack_params": {
+    "square": {
+      "attack.params.eps": 0.3,
+      "attack.params.n_queries": 500
+    },
+    "dispersion_reduction": {
+      "attack.params.epsilon": 0.15,
+      "attack.params.steps": 100
+    },
     "deepfool": {
-      "attack.params.epsilon": 0.1,
-      "attack.params.steps": 50
-    },
-    "blur": {
-      "attack.params.kernel_size": 29
-    },
-    "eot_pgd": {
-      "attack.params.epsilon": 0.25,
-      "attack.params.alpha": 0.0015,
-      "attack.params.eot_samples": 8
+      "attack.params.epsilon": 0.3,
+      "attack.params.steps": 200
     }
   },
   "best_defense_params": {
-    "bit_depth": {
-      "defense.params.bits": 6
-    },
     "jpeg_preprocess": {
-      "defense.params.quality": 75
+      "defense.params.quality": 40
+    },
+    "bit_depth": {
+      "defense.params.bits": 5
     },
     "median_preprocess": {
-      "defense.params.kernel_size": 9
-    },
-    "c_dog": {
-      "defense.params.timestep": 50.0,
-      "defense.params.sharpen_alpha": 0.0
+      "defense.params.kernel_size": 3
     }
   },
   "validation_results": {
-    "validate_atk_blur": {
-      "attack": "blur",
-      "defense": "none",
-      "avg_conf": 0.7345891495545706,
-      "mAP50": 0.2628640854029278,
-      "mAP50_95": 0.17781542855362328,
-      "precision": 0.3916832853763219,
-      "recall": 0.2506908167528098,
-      "detections": 540,
-      "pipeline_semantics": "legacy_unknown"
-    },
     "validate_atk_deepfool": {
       "attack": "deepfool",
       "defense": "none",
-      "avg_conf": 0.7550727896362182,
-      "mAP50": 0.21877283287955243,
-      "mAP50_95": 0.15171472724888788,
-      "precision": 0.5559463880153199,
-      "recall": 0.1838829563473968,
-      "detections": 247,
-      "pipeline_semantics": "legacy_unknown"
+      "avg_conf": null,
+      "mAP50": 0.036291718235663406,
+      "mAP50_95": 0.017836509279085273,
+      "precision": 0.02431998750655562,
+      "recall": 0.07608421737186521,
+      "detections": 0,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_atk_dispersion_reduction": {
+      "attack": "dispersion_reduction",
+      "defense": "none",
+      "avg_conf": 0.7122330385095933,
+      "mAP50": 0.17251832062484712,
+      "mAP50_95": 0.11803487129965883,
+      "precision": 0.588535100360218,
+      "recall": 0.14174374124676878,
+      "detections": 17,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_atk_square": {
+      "attack": "square",
+      "defense": "none",
+      "avg_conf": 0.7012788973356548,
+      "mAP50": 0.3991189634187898,
+      "mAP50_95": 0.2780700849256147,
+      "precision": 0.5961223079309992,
+      "recall": 0.30149661215462864,
+      "detections": 95,
+      "pipeline_semantics": "attack_then_defense"
     },
     "validate_baseline": {
       "attack": "none",
       "defense": "none",
-      "avg_conf": 0.7647724414585196,
-      "mAP50": 0.5983657680428269,
-      "mAP50_95": 0.4379871549289112,
-      "precision": 0.7134394620132785,
-      "recall": 0.5353270019589697,
-      "detections": 1437,
-      "pipeline_semantics": "legacy_unknown"
-    },
-    "validate_blur_bit_depth": {
-      "attack": "blur",
-      "defense": "bit_depth",
-      "avg_conf": 0.7338428022028345,
-      "mAP50": 0.263079351970871,
-      "mAP50_95": 0.17857770804418927,
-      "precision": 0.3808401252972243,
-      "recall": 0.2517724705853886,
-      "detections": 538,
-      "pipeline_semantics": "legacy_unknown"
-    },
-    "validate_blur_c_dog": {
-      "attack": "blur",
-      "defense": "c_dog",
-      "avg_conf": 0.7155206838027149,
-      "mAP50": 0.1762756926379552,
-      "mAP50_95": 0.11809731315190583,
-      "precision": 0.3721227316427907,
-      "recall": 0.1619878989102919,
-      "detections": 294,
-      "pipeline_semantics": "legacy_unknown"
-    },
-    "validate_blur_jpeg_preprocess": {
-      "attack": "blur",
-      "defense": "jpeg_preprocess",
-      "avg_conf": 0.7314470576222619,
-      "mAP50": 0.26046376225008566,
-      "mAP50_95": 0.17684448619603815,
-      "precision": 0.39032920636154395,
-      "recall": 0.24628741614109764,
-      "detections": 539,
-      "pipeline_semantics": "legacy_unknown"
-    },
-    "validate_blur_median_preprocess": {
-      "attack": "blur",
-      "defense": "median_preprocess",
-      "avg_conf": 0.7412122751141453,
-      "mAP50": 0.21733830842927665,
-      "mAP50_95": 0.14648041528321534,
-      "precision": 0.3958568744004034,
-      "recall": 0.2138769215488984,
-      "detections": 444,
-      "pipeline_semantics": "legacy_unknown"
+      "avg_conf": 0.7498274615724679,
+      "mAP50": 0.5764839855814141,
+      "mAP50_95": 0.4221666661430679,
+      "precision": 0.664300827661137,
+      "recall": 0.5294123799488306,
+      "detections": 1576,
+      "pipeline_semantics": "attack_then_defense"
     },
     "validate_deepfool_bit_depth": {
       "attack": "deepfool",
       "defense": "bit_depth",
-      "avg_conf": 0.7366798062815921,
-      "mAP50": 0.22223963746503436,
-      "mAP50_95": 0.15045026865919228,
-      "precision": 0.45702030628130896,
-      "recall": 0.1893929539547368,
-      "detections": 262,
-      "pipeline_semantics": "legacy_unknown"
-    },
-    "validate_deepfool_c_dog": {
-      "attack": "deepfool",
-      "defense": "c_dog",
-      "avg_conf": 0.735506463263716,
-      "mAP50": 0.1279944790952541,
-      "mAP50_95": 0.08226962036539015,
-      "precision": 0.49010933682408037,
-      "recall": 0.10653344363596244,
-      "detections": 112,
-      "pipeline_semantics": "legacy_unknown"
+      "avg_conf": null,
+      "mAP50": 0.03587283431337597,
+      "mAP50_95": 0.01680094219862612,
+      "precision": 0.024244647007758666,
+      "recall": 0.07608421737186521,
+      "detections": 0,
+      "pipeline_semantics": "attack_then_defense"
     },
     "validate_deepfool_jpeg_preprocess": {
       "attack": "deepfool",
       "defense": "jpeg_preprocess",
-      "avg_conf": 0.7484630061579602,
-      "mAP50": 0.19671543270832226,
-      "mAP50_95": 0.13137073003058425,
-      "precision": 0.4704033790278889,
-      "recall": 0.17495734595215684,
-      "detections": 224,
-      "pipeline_semantics": "legacy_unknown"
+      "avg_conf": null,
+      "mAP50": 0.030391048322405627,
+      "mAP50_95": 0.015831133397543266,
+      "precision": 0.02005316469731962,
+      "recall": 0.059490035090571616,
+      "detections": 0,
+      "pipeline_semantics": "attack_then_defense"
     },
     "validate_deepfool_median_preprocess": {
       "attack": "deepfool",
       "defense": "median_preprocess",
-      "avg_conf": 0.6974641465749897,
-      "mAP50": 0.06492124393744772,
-      "mAP50_95": 0.04163315271942914,
-      "precision": 0.3533578842382985,
-      "recall": 0.05683928756137681,
-      "detections": 61,
-      "pipeline_semantics": "legacy_unknown"
+      "avg_conf": null,
+      "mAP50": 0.02475353472577064,
+      "mAP50_95": 0.01994235369064247,
+      "precision": 0.880092942281253,
+      "recall": 0.012673251229524854,
+      "detections": 0,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_dispersion_reduction_bit_depth": {
+      "attack": "dispersion_reduction",
+      "defense": "bit_depth",
+      "avg_conf": 0.689784356138923,
+      "mAP50": 0.18578528183214255,
+      "mAP50_95": 0.13036336199445608,
+      "precision": 0.569429961681699,
+      "recall": 0.14810088748972292,
+      "detections": 22,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_dispersion_reduction_jpeg_preprocess": {
+      "attack": "dispersion_reduction",
+      "defense": "jpeg_preprocess",
+      "avg_conf": 0.6890745943990247,
+      "mAP50": 0.1679327171016293,
+      "mAP50_95": 0.1126540724401932,
+      "precision": 0.5811321416369721,
+      "recall": 0.1299434429653952,
+      "detections": 29,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_dispersion_reduction_median_preprocess": {
+      "attack": "dispersion_reduction",
+      "defense": "median_preprocess",
+      "avg_conf": 0.6940185847105803,
+      "mAP50": 0.2891933538050565,
+      "mAP50_95": 0.20504088313698976,
+      "precision": 0.6023824602064202,
+      "recall": 0.26101275898264326,
+      "detections": 54,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_square_bit_depth": {
+      "attack": "square",
+      "defense": "bit_depth",
+      "avg_conf": 0.6980783484645725,
+      "mAP50": 0.40134473571743434,
+      "mAP50_95": 0.2765124135628979,
+      "precision": 0.6102356423519271,
+      "recall": 0.2923315363061465,
+      "detections": 97,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_square_jpeg_preprocess": {
+      "attack": "square",
+      "defense": "jpeg_preprocess",
+      "avg_conf": 0.6938675146598321,
+      "mAP50": 0.3108549878967497,
+      "mAP50_95": 0.22082977114877528,
+      "precision": 0.6079529542255337,
+      "recall": 0.253941011129942,
+      "detections": 77,
+      "pipeline_semantics": "attack_then_defense"
+    },
+    "validate_square_median_preprocess": {
+      "attack": "square",
+      "defense": "median_preprocess",
+      "avg_conf": 0.6603103427711977,
+      "mAP50": 0.327955596042218,
+      "mAP50_95": 0.23327714197650254,
+      "precision": 0.518251238531689,
+      "recall": 0.24890570594502662,
+      "detections": 109,
+      "pipeline_semantics": "attack_then_defense"
     }
   },
-  "delegated_phase4_runs": [
-    "validate_atk_eot_pgd",
-    "validate_eot_pgd_bit_depth",
-    "validate_eot_pgd_c_dog",
-    "validate_eot_pgd_jpeg_preprocess",
-    "validate_eot_pgd_median_preprocess"
-  ],
-  "delegated_phase4_status": {
-    "expected": [
-      "validate_atk_eot_pgd",
-      "validate_eot_pgd_bit_depth",
-      "validate_eot_pgd_c_dog",
-      "validate_eot_pgd_jpeg_preprocess",
-      "validate_eot_pgd_median_preprocess"
-    ],
-    "present": [],
-    "missing": [
-      "validate_atk_eot_pgd",
-      "validate_eot_pgd_bit_depth",
-      "validate_eot_pgd_c_dog",
-      "validate_eot_pgd_jpeg_preprocess",
-      "validate_eot_pgd_median_preprocess"
-    ]
-  }
+  "delegated_phase4_runs": []
 }
