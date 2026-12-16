@@ -19,7 +19,6 @@ from lab.config.contracts import (
     PIXEL_MAX,
 )
 
-
 LOGGER = logging.getLogger(__name__)
 
 
@@ -98,7 +97,34 @@ class FGSMAttack:
 
         raise ValueError(f"Unsupported objective mode: {self.objective.mode}")
 
+    @staticmethod
+    def _anchor_confidence(tensors: list[torch.Tensor]) -> torch.Tensor | None:
+        """Per-anchor detection confidence (B, N) for channels-first YOLO outputs, else None.
+
+        YOLOv8/YOLO11 eval output is (B, 4 + nc, N) with sigmoid class scores in channels 4:.
+        There is no objectness column, so ``out[..., 4]`` (the YOLOv5 convention) would index
+        anchor #4 instead. Only the first 3-D tensor is inspected (the decoded prediction), and
+        only the channels-first layout is recognised; callers keep their legacy path otherwise.
+        """
+        for out in tensors:
+            if out.ndim != 3:
+                continue
+            channels, anchors = int(out.shape[1]), int(out.shape[2])
+            if channels > 6 and channels <= anchors:
+                return out[:, 4:, :].float().amax(dim=1)
+            return None
+        return None
+
+    @staticmethod
+    def _topk_mean(conf: torch.Tensor, k: int = 100) -> torch.Tensor:
+        k = max(1, min(int(k), int(conf.shape[-1])))
+        return conf.topk(k, dim=-1).values.mean()
+
     def _untargeted_loss(self, *, tensor_outputs: list[torch.Tensor], outputs: Any) -> torch.Tensor:
+        anchor_conf = self._anchor_confidence(tensor_outputs)
+        if anchor_conf is not None:
+            # Suppress the strongest detections: mean of the top-100 per-anchor confidences.
+            return -self._topk_mean(anchor_conf)
         if tensor_outputs:
             confidence_terms: list[torch.Tensor] = []
             for out in tensor_outputs:
@@ -151,9 +177,11 @@ class FGSMAttack:
 
     @staticmethod
     def _tensor_to_uint8_rgb(image_tensor: torch.Tensor) -> np.ndarray:
-        return np.rint(
-            image_tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * 255.0
-        ).clip(0, 255).astype(np.uint8)
+        return (
+            np.rint(image_tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * 255.0)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
 
     def _apply_to_tensor(
         self,
@@ -186,11 +214,10 @@ class FGSMAttack:
         image = base_image.clone().detach().requires_grad_(True)
 
         torch_model.zero_grad(set_to_none=True)
-        with torch.inference_mode(False):
-            with torch.enable_grad():
-                outputs = torch_model(image)
-                loss = self._compute_loss(outputs, image=image, target=target)
-                loss.backward()
+        with torch.inference_mode(False), torch.enable_grad():
+            outputs = torch_model(image)
+            loss = self._compute_loss(outputs, image=image, target=target)
+            loss.backward()
 
         if image.grad is None:
             raise RuntimeError("FGSM failed: image gradients are unavailable.")
@@ -237,9 +264,7 @@ class FGSMAttackAdapter(BaseAttack):
     @staticmethod
     def _resolve_model(model: Any | None) -> Any:
         if model is None:
-            raise ValueError(
-                "FGSM framework plugin requires a model for gradient computation."
-            )
+            raise ValueError("FGSM framework plugin requires a model for gradient computation.")
         return model
 
     @staticmethod
@@ -249,9 +274,11 @@ class FGSMAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(

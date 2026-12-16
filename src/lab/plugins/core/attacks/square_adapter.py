@@ -43,8 +43,12 @@ class SquareAttack:
         )
 
     def _score(self, outputs: Any) -> float:
+        tensors = FGSMAttack._iter_output_tensors(outputs)
+        anchor_conf = FGSMAttack._anchor_confidence(tensors)
+        if anchor_conf is not None:
+            return float(anchor_conf[anchor_conf > _DETECTION_CONF_THRESHOLD].sum().item())
         total = 0.0
-        for t in FGSMAttack._iter_output_tensors(outputs):
+        for t in tensors:
             if t.ndim >= 2 and t.shape[-1] >= 5:
                 conf = t[..., 4]
                 total += float(conf[conf > _DETECTION_CONF_THRESHOLD].sum().item())
@@ -82,8 +86,8 @@ class SquareAttack:
             queries_used = 0
             for step in range(self.n_queries):
                 p = self.p_init * (0.5 ** (step / max(self.n_queries, 1)))
-                sq_h = max(1, int(math.ceil(p * h)))
-                sq_w = max(1, int(math.ceil(p * w)))
+                sq_h = max(1, math.ceil(p * h))
+                sq_w = max(1, math.ceil(p * w))
 
                 top = int(
                     torch.randint(
@@ -108,16 +112,14 @@ class SquareAttack:
                         2,
                         (1, x_padded.shape[1], sq_h, sq_w),
                         generator=generator,
-                    )
-                    .float()
+                    ).float()
                     * 2.0
                     - 1.0
                 ).to(device)
 
                 candidate = best.clone()
                 candidate[:, :, top : top + sq_h, left : left + sq_w] = torch.clamp(
-                    candidate[:, :, top : top + sq_h, left : left + sq_w]
-                    + self.eps * sign,
+                    candidate[:, :, top : top + sq_h, left : left + sq_w] + self.eps * sign,
                     0.0,
                     1.0,
                 )
@@ -166,9 +168,11 @@ class SquareAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(

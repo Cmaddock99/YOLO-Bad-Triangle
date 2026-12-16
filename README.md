@@ -4,6 +4,22 @@ Framework-first lab for **attack → defend → evaluate** runs on Ultralytics Y
 
 This public repository contains the code used for a capstone on adversarial robustness for YOLO-based object detection. Historical experiment outputs, notebooks, presentation materials, and private paper-support artifacts are intentionally kept out of the public repo.
 
+## Update: November–December 2026
+
+This repo started as the capstone's attack → defend → evaluate lab. Since then it has been extended into the **scoring and hardening side** of a follow-up study of universal adversarial patches against YOLO26n. The patch trainer, Colab notebooks, study rules and results summary live in [Patch_Yolo](https://github.com/Cmaddock99/Patch_Yolo); this repo holds the reusable pieces:
+
+- **Defenses as plugins:** a learned patch finder (`src/lab/defenses/patch_finder.py`, with `scripts/training/train_patch_finder.py` for self-adversarial retraining) and a residual-based localiser (`residual_localiser.py`), alongside the existing blur/JPEG-style defenses.
+- **Fortify (hardening) module:** `src/lab/fortify/` with `scripts/training/train_fortify.py` fine-tunes a YOLO model against a pool of patches that keep attacking it (meta-adversarial-training style); the adversary takes a patch pool, YOLO26's end-to-end loss schedule can be held fixed, and every new option is off by default.
+- **Analysis scripts:** `scripts/analysis/` has the scoring and decision tools: universal-patch scoring with grey/shuffled-pixel controls, paired-bootstrap intervals (`bootstrap_ap.py`), patch-finder evaluation, BatchNorm re-measurement (`bn_recalibrate.py`), and WiSE-FT-style weight blending (`blend_weights.py`). Plus the dataset builders (`scripts/make_inria_test.py`, `make_person_subset.py`, `make_coco_person_pool.py`, `split_yolo_set.py`) and `scripts/patch_only_fp.py`, which checks whether a patch alone is read as a person.
+- **Modularity is kept:** the attacks (FGSM, PGD, EOT-PGD, DeepFool, CW, Square) and defenses stay plugins with their tests; nothing is hard-wired to patches or to YOLO26.
+
+Headline results (digital patches, one threat model, held-out INRIA/COCO test photos) are in the Patch_Yolo README. In short: a universal patch cut YOLO26n's person AP50 on INRIA from 0.962 to 0.562; a learned finder undid most of that damage until an adaptive attack was trained through it; and a hardened-plus-blended YOLO26n held against fresh adaptive patches without a clean-accuracy cost. "Held against these attacks", not "robust".
+
+Notes:
+
+- Reproducing needs the INRIA person test set and COCO val2017 person subsets, which are not in this repo (`scripts/make_*` rebuild them from the public downloads) and model weights that `ultralytics` downloads on first use.
+- This public repo is a trimmed copy of the working lab: historical outputs, notebooks and presentation material stay out (see the note at the top).
+
 ## Quick start
 
 Requires **Python 3.11** by default; **Python 3.13** is also supported (see [`requirements.txt`](requirements.txt)).

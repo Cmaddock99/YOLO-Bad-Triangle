@@ -42,9 +42,7 @@ class FrameworkDefensePluginTest(unittest.TestCase):
         self.assertEqual(type(defense).__name__, "PreprocessMedianBlurDefenseAdapter")
 
     def test_core_only_build_rejects_extra_defense(self) -> None:
-        with self.assertRaisesRegex(
-            ValueError, "Unsupported defense plugin 'confidence_filter'"
-        ):
+        with self.assertRaisesRegex(ValueError, "Unsupported defense plugin 'confidence_filter'"):
             build_defense_plugin("confidence_filter", include_extra=False, threshold=0.5)
 
     def test_preprocess_median_blur_runs(self) -> None:
@@ -101,7 +99,9 @@ class FrameworkDefensePluginTest(unittest.TestCase):
         self.assertIn("component_bbox_xywh", meta)
         self.assertIn("mask_area_px", meta)
         self.assertIn("inpaint_method", meta)
-        self.assertGreater(np.abs(processed[20:40, 20:40].astype(int) - image[20:40, 20:40].astype(int)).sum(), 0)
+        self.assertGreater(
+            np.abs(processed[20:40, 20:40].astype(int) - image[20:40, 20:40].astype(int)).sum(), 0
+        )
 
     def test_blind_patch_recover_noops_on_low_anomaly_image(self) -> None:
         defense = build_defense_plugin("blind_patch_recover")
@@ -114,7 +114,9 @@ class FrameworkDefensePluginTest(unittest.TestCase):
         self.assertEqual(meta["defense"], "blind_patch_recover")
 
     def test_oracle_patch_recover_inpaints_attack_region(self) -> None:
-        defense = build_defense_plugin("oracle_patch_recover", dilate_px=0, inpaint_radius=3, inpaint_method="telea")
+        defense = build_defense_plugin(
+            "oracle_patch_recover", dilate_px=0, inpaint_radius=3, inpaint_method="telea"
+        )
         image = np.zeros((24, 24, 3), dtype=np.uint8)
         image[4:12, 4:12] = np.array([255, 255, 255], dtype=np.uint8)
 
@@ -141,3 +143,55 @@ class FrameworkDefensePluginTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_oracle_patch_recover_inpaints_every_recorded_placement() -> None:
+    import numpy as np
+
+    from lab.plugins.extra.defenses.oracle_patch_recover_adapter import (
+        OraclePatchRecoverDefenseAdapter,
+    )
+
+    img = np.full((100, 200, 3), 128, np.uint8)
+    img[10:30, 10:30] = 255
+    img[60:80, 150:170] = 0
+    meta = {
+        "top": 60,
+        "left": 150,
+        "applied_patch_size": [20, 20],
+        "placements": [
+            {"top": 10, "left": 10, "size": [20, 20]},
+            {"top": 60, "left": 150, "size": [20, 20]},
+        ],
+    }
+    d = OraclePatchRecoverDefenseAdapter(dilate_px=0)
+    mask = d._mask_from_attack_metadata(img, meta)
+    assert mask is not None and mask[20, 20] == 255 and mask[70, 160] == 255
+    assert int((mask > 0).sum()) == 800
+    legacy = {k: v for k, v in meta.items() if k != "placements"}
+    assert int((d._mask_from_attack_metadata(img, legacy) > 0).sum()) == 400
+
+
+def test_blind_patch_recover_max_regions_inpaints_several_patches() -> None:
+    import numpy as np
+
+    from lab.plugins.extra.defenses.blind_patch_recover_adapter import (
+        BlindPatchRecoverDefenseAdapter,
+    )
+
+    rng = np.random.default_rng(0)
+    img = np.full((200, 400, 3), 120, np.uint8)
+    for y, x in [(20, 20), (120, 300)]:
+        img[y : y + 40, x : x + 40] = rng.integers(0, 256, (40, 40, 3), dtype=np.uint8)
+    one = BlindPatchRecoverDefenseAdapter(score_percentile=95.0, dilate_px=0)
+    two = BlindPatchRecoverDefenseAdapter(score_percentile=95.0, dilate_px=0, max_regions=4)
+    _, m1 = one.preprocess(img.copy())
+    _, m2 = two.preprocess(img.copy())
+    flat1 = {k: v for d in [m1, *m1.values()] if isinstance(d, dict) for k, v in d.items()}
+    flat2 = {k: v for d in [m2, *m2.values()] if isinstance(d, dict) for k, v in d.items()}
+    assert flat1.get("regions_inpainted") == 1
+    assert flat2.get("regions_inpainted") == 2
+    import pytest
+
+    with pytest.raises(ValueError):
+        BlindPatchRecoverDefenseAdapter(max_regions=0)

@@ -35,6 +35,9 @@ class BlindPatchRecoverDefenseAdapter(BaseDefense):
     dilate_px: int = 8
     inpaint_radius: float = 7.0
     inpaint_method: str = "telea"
+    # How many anomalous regions to inpaint. 1 = original single-patch behaviour; raise it when
+    # several people carry a patch (placement_mode all_persons_torso).
+    max_regions: int = 1
     name: str = "blind_patch_recover"
     _stage_name: str = field(default="blind_patch_recover", init=False, repr=False)
 
@@ -43,6 +46,9 @@ class BlindPatchRecoverDefenseAdapter(BaseDefense):
         self.min_area_frac = float(self.min_area_frac)
         self.max_area_frac = float(self.max_area_frac)
         self.dilate_px = int(self.dilate_px)
+        self.max_regions = int(self.max_regions)
+        if self.max_regions < 1:
+            raise ValueError("max_regions must be >= 1.")
         self.inpaint_radius = float(self.inpaint_radius)
         self.inpaint_method = str(self.inpaint_method or "telea").strip().lower()
 
@@ -123,25 +129,24 @@ class BlindPatchRecoverDefenseAdapter(BaseDefense):
             cleaned_mask, connectivity=8
         )
 
-        best_label = 0
-        best_score = -1.0
-        best_area = 0
-        best_bbox = [0, 0, 0, 0]
+        candidates: list[tuple[float, int, int, list[int]]] = []
         for label in range(1, component_count):
             area_px = int(stats[label, cv2.CC_STAT_AREA])
             if area_px < min_area_px or area_px > max_area_px:
                 continue
-            component_mask = labels == label
-            component_score = float(anomaly[component_mask].sum())
-            if component_score > best_score:
-                left = int(stats[label, cv2.CC_STAT_LEFT])
-                top = int(stats[label, cv2.CC_STAT_TOP])
-                width = int(stats[label, cv2.CC_STAT_WIDTH])
-                height = int(stats[label, cv2.CC_STAT_HEIGHT])
-                best_label = label
-                best_score = component_score
-                best_area = area_px
-                best_bbox = [left, top, width, height]
+            component_score = float(anomaly[labels == label].sum())
+            bbox = [
+                int(stats[label, cv2.CC_STAT_LEFT]),
+                int(stats[label, cv2.CC_STAT_TOP]),
+                int(stats[label, cv2.CC_STAT_WIDTH]),
+                int(stats[label, cv2.CC_STAT_HEIGHT]),
+            ]
+            candidates.append((component_score, label, area_px, bbox))
+        candidates.sort(key=lambda c: -c[0])
+        chosen = candidates[: self.max_regions]
+        best_label = chosen[0][1] if chosen else 0
+        best_area = chosen[0][2] if chosen else 0
+        best_bbox = chosen[0][3] if chosen else [0, 0, 0, 0]
 
         if best_label == 0:
             return image.copy(), adapter_stage_metadata(
@@ -160,7 +165,7 @@ class BlindPatchRecoverDefenseAdapter(BaseDefense):
                 note="no_component_within_area_bounds",
             )
 
-        selected_mask = np.where(labels == best_label, 255, 0).astype(np.uint8)
+        selected_mask = np.where(np.isin(labels, [c[1] for c in chosen]), 255, 0).astype(np.uint8)
         if self.dilate_px > 0:
             kernel_size = self.dilate_px * 2 + 1
             dilate_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
@@ -185,6 +190,8 @@ class BlindPatchRecoverDefenseAdapter(BaseDefense):
             component_area_px=best_area,
             component_area_frac=best_area / float(total_pixels),
             component_bbox_xywh=best_bbox,
+            regions_inpainted=len(chosen),
+            max_regions=self.max_regions,
             dilate_px=self.dilate_px,
             mask_area_px=int(np.count_nonzero(selected_mask)),
             inpaint_radius=self.inpaint_radius,

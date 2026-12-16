@@ -116,3 +116,66 @@ profiles:
       reason: yolo11n_patch_eval_v1 is an evaluation profile for imported patches, not a detector retraining loop.
     plugin_loading:
       allow_extra_canonical: true
+
+  defense_research_v1:
+    description: >-
+      Defense-research profile added after the 2026-11-20 repo audit. YOLOv8n (strongest patch),
+      282 COCO person images, person-only AP, lossless prepared images (no hidden JPEG re-save),
+      blind defenses never see attack info. Leaves the v1 profiles untouched so older results stay
+      explainable. Run it outside auto_cycle (its ranking/pinning/demotion logic is not used here).
+    model:
+      name: yolo
+      params:
+        model: yolov8n.pt
+    data:
+      source_dir: coco/person282/images
+    predict:
+      conf: 0.25
+      iou: 0.7
+      imgsz: 640
+    validation:
+      enabled: true
+      dataset: configs/coco_person282.yaml
+      params:
+        classes: [0]
+    summary:
+      enabled: false
+    runner:
+      seed: 42
+      max_images: 282
+      output_root: outputs/defense_research
+      lossless_images: true
+    attacks:
+      canonical:
+        - pretrained_patch
+      manual_only:
+        - fgsm
+        - pgd
+        - deepfool
+        - eot_pgd
+        - dispersion_reduction
+        - blur
+        - square
+        - cw
+    defenses:
+      canonical:
+        - bit_depth
+        - jpeg_preprocess
+        - median_preprocess
+        - c_dog
+        - blind_patch_recover
+        - oracle_patch_recover
+      manual_only:
+        - c_dog_ensemble
+        - confidence_filter
+        - random_resize
+    authoritative_metric: mAP50
+    fortify_mode:
+      name: imported_patch_eval
+      description: Imported patch artifacts evaluated with run-one / patch-matrix, outside the gradient-attack auto-cycle.
+    learned_defense:
+      trainable: false
+      default_defense: oracle_patch_recover
+      reason: defense_research_v1 evaluates defenses; detector retraining happens on Colab.
+    plugin_loading:
+      allow_extra_canonical: true

@@ -1,0 +1,43 @@
+profile: defense_research_v1
+
+# Audit-fixed patch matrix (2026-11-20). Differences from configs/patch_artifacts.yaml:
+# person282 + person-only AP + lossless images come from the profile; patch sized to 25% of the
+# person-box height; person-finder at conf 0.25 so fewer images fall back to centre placement.
+overrides:
+  - runner.output_root=outputs/defense_research/patch_matrix_v8n
+  - runner.seed=42
+
+artifacts:
+  - name: v8n_patch_v2
+    artifact_path: ${ADV_PATCH_ARTIFACT_PATH}
+    placement_modes:
+      - largest_person_torso
+      - off_object_fixed
+    attack_params:
+      clean_detect_conf: 0.25
+      clean_detect_iou: 0.7
+      person_scale: 0.25
+
+defenses:
+  - none
+  - bit_depth
+  - jpeg_preprocess
+  - median_preprocess
+  - c_dog
+  - blind_patch_recover
+  - oracle_patch_recover
+
+defense_params:
+  c_dog:
+    checkpoint_path: ${DPC_UNET_CHECKPOINT_PATH}
+  blind_patch_recover:
+    score_percentile: 99.0
+    min_area_frac: 0.01
+    max_area_frac: 0.20
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  oracle_patch_recover:
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea

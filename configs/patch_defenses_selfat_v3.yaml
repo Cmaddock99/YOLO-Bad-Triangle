@@ -1,0 +1,46 @@
+# selfat_v3 (2026-11-30): the two retrained finders next to the finder they start from.
+# Rows:
+#   none              no defense (reference)
+#   selfat_v2_n0      selfat_v2's finder (selfat_v2/colab/selfat_v2_hide/best.pth, step 3000, sha256
+#                     bd3d1f46...) at 0.7: identical to the selfat_v2_n0 row of
+#                     configs/patch_defenses_selfat_v2.yaml
+#   selfat_v3_ctl_n0  selfat_v3's control arm pick (selfat_v2's recipe for 3,000 more steps from that
+#                     finder) at its picked threshold
+#   selfat_v3_uni_n0  selfat_v3's pool arm pick (the same plus the MAT meta-patch pool) at its picked
+#                     threshold
+# Every row uses selfat_v2_n0's mask and erase step: complete none, min area 16 px, max area 25%, the
+# plugin's 2 px close, no dilation; Telea inpainting, radius 7.
+#
+# Practice sets only (defense_baseline_sweep.py --datasets inria_val100 person_val150), per
+# outputs/defense_research/selfat_v3/RULE.md.
+#
+# Environment: SAC_ROOT, SELFAT_V2_CHECKPOINT_PATH + SELFAT_V2_THRESHOLD (0.7),
+# SELFAT_V3_CTL_CHECKPOINT_PATH + SELFAT_V3_CTL_THRESHOLD, SELFAT_V3_UNI_CHECKPOINT_PATH +
+# SELFAT_V3_UNI_THRESHOLD (the thresholds come from each arm's selection.json).
+defenses:
+  - none
+  - selfat_v2_n0
+  - selfat_v3_ctl_n0
+  - selfat_v3_uni_n0
+
+defense_params:
+  selfat_v2_n0: &finder
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SELFAT_V2_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: ${SELFAT_V2_THRESHOLD}
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: "none"
+    dilate_px: 0
+    inpaint_radius: 7
+    inpaint_method: telea
+  selfat_v3_ctl_n0:
+    <<: *finder
+    checkpoint_path: ${SELFAT_V3_CTL_CHECKPOINT_PATH}
+    threshold: ${SELFAT_V3_CTL_THRESHOLD}
+  selfat_v3_uni_n0:
+    <<: *finder
+    checkpoint_path: ${SELFAT_V3_UNI_CHECKPOINT_PATH}
+    threshold: ${SELFAT_V3_UNI_THRESHOLD}

@@ -7,8 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
-from PIL import Image
 import torch
+from PIL import Image
 
 from lab.attacks.framework_registry import build_attack_plugin, list_available_attack_plugins
 
@@ -201,6 +201,7 @@ class PretrainedPatchAttackTest(unittest.TestCase):
                 "artifact_size",
                 "applied_patch_size",
                 "placement_mode",
+                "person_scale",
                 "fallback_mode",
                 "clean_detect_conf",
                 "clean_detect_iou",
@@ -346,10 +347,62 @@ class PretrainedPatchAttackTest(unittest.TestCase):
         assert model._model.last_kwargs is not None
         source = model._model.last_kwargs["source"]
         self.assertIsInstance(source, np.ndarray)
-        np.testing.assert_array_equal(source[0, 0], np.array([30, 20, 10], dtype=np.uint8))
+        # Ultralytics expects BGR numpy input, so the image is passed through unchanged.
+        np.testing.assert_array_equal(source[0, 0], np.array([10, 20, 30], dtype=np.uint8))
+
+    def test_pretrained_patch_person_scale_sizes_patch_to_person_box(self) -> None:
+        attack = self._build_attack(size=(20, 20), color_rgb=(0, 255, 0), person_scale=0.2)
+        model = _StubYOLOAdapter([[100, 50, 200, 300]])  # box height 250 -> side 50
+        image = np.zeros((320, 320, 3), dtype=np.uint8)
+
+        attacked, meta = attack.apply(image, model=model)
+
+        prediction_meta = meta["prediction_metadata"]
+        self.assertEqual(prediction_meta["applied_patch_size"], [50, 50])
+        self.assertEqual(meta["person_scale"], 0.2)
+        top, left = prediction_meta["top"], prediction_meta["left"]
+        np.testing.assert_array_equal(
+            attacked[top + 25, left + 25], np.array([0, 255, 0], dtype=np.uint8)
+        )
+
+    def test_pretrained_patch_all_persons_torso_patches_every_person(self) -> None:
+        attack = self._build_attack(
+            size=(20, 20),
+            color_rgb=(0, 255, 0),
+            person_scale=0.2,
+            placement_mode="all_persons_torso",
+        )
+        # Two people: heights 250 (side 50) and 100 (side 20).
+        model = _StubYOLOAdapter([[100, 50, 200, 300], [230, 100, 290, 200]])
+        image = np.zeros((320, 320, 3), dtype=np.uint8)
+
+        attacked, meta = attack.apply(image, model=model)
+
+        prediction_meta = meta["prediction_metadata"]
+        self.assertEqual(prediction_meta["patched_persons"], 2)
+        placements = prediction_meta["placements"]
+        self.assertEqual(sorted(p["size"][0] for p in placements), [20, 50])
+        for p in placements:
+            centre = (p["top"] + p["size"][0] // 2, p["left"] + p["size"][1] // 2)
+            np.testing.assert_array_equal(attacked[centre], np.array([0, 255, 0], dtype=np.uint8))
+        # Legacy fields still describe the largest person's patch.
+        self.assertEqual(prediction_meta["applied_patch_size"], [50, 50])
+
+    def test_pretrained_patch_legacy_mode_has_no_placements_list(self) -> None:
+        attack = self._build_attack(size=(20, 20), color_rgb=(0, 255, 0), person_scale=0.2)
+        model = _StubYOLOAdapter([[100, 50, 200, 300], [230, 100, 290, 200]])
+        image = np.zeros((320, 320, 3), dtype=np.uint8)
+
+        attacked, meta = attack.apply(image, model=model)
+
+        self.assertNotIn("placements", meta["prediction_metadata"])
+        # Only the largest person is patched in the default mode.
+        np.testing.assert_array_equal(attacked[135, 260], np.array([0, 0, 0], dtype=np.uint8))
 
     def test_pretrained_patch_accepts_off_object_fixed_placement_mode(self) -> None:
-        attack = self._build_attack(size=(20, 20), color_rgb=(0, 255, 0), placement_mode="off_object_fixed")
+        attack = self._build_attack(
+            size=(20, 20), color_rgb=(0, 255, 0), placement_mode="off_object_fixed"
+        )
         model = _StubYOLOAdapter([[100, 50, 200, 300]])
         image = np.zeros((320, 320, 3), dtype=np.uint8)
 
@@ -431,8 +484,9 @@ class SquareAttackTest(unittest.TestCase):
         attack.apply(self.image, model=model, seed=0)
 
         # A black-box attack never enables requires_grad on its input
-        self.assertEqual(backward_called, [],
-                         "Square Attack must not enable requires_grad on inputs")
+        self.assertEqual(
+            backward_called, [], "Square Attack must not enable requires_grad on inputs"
+        )
 
     def test_square_attack_is_deterministic_with_seed(self) -> None:
         model = _DummyDetectionModel()
@@ -454,7 +508,9 @@ class CWAttackBehaviorTest(unittest.TestCase):
     def test_cw_marks_success_when_detections_drop_without_hitting_zero(self) -> None:
         image = np.full((64, 64, 3), 127, dtype=np.uint8)
         model = _DummyCWModel()
-        attack = build_attack_plugin("cw", c=10.0, max_iter=4, lr=0.01, binary_search_steps=1, device="cpu")
+        attack = build_attack_plugin(
+            "cw", c=10.0, max_iter=4, lr=0.01, binary_search_steps=1, device="cpu"
+        )
 
         with mock.patch(
             "lab.attacks.cw_adapter.CWAttack._count_detections",
@@ -480,6 +536,7 @@ class WS4AttackCorrectnessTest(unittest.TestCase):
         when generator is CPU-pinned but device is GPU.  The fix generates on CPU then .to(device).
         """
         from lab.attacks.square_adapter import SquareAttack
+
         attack = SquareAttack(eps=0.05, n_queries=2, p_init=0.5)
         generator = torch.Generator(device="cpu")
         generator.manual_seed(42)
@@ -525,18 +582,23 @@ class WS4AttackCorrectnessTest(unittest.TestCase):
         model = _TinyModel()
         out_a = impl.apply_to_tensor(x0.clone(), model, seed=1)
         out_b = impl.apply_to_tensor(x0.clone(), model, seed=2)
-        self.assertFalse(torch.allclose(out_a, out_b), "Different seeds must give different DR output")
+        self.assertFalse(
+            torch.allclose(out_a, out_b), "Different seeds must give different DR output"
+        )
 
     def test_detection_conf_threshold_constant_visible(self) -> None:
         """_DETECTION_CONF_THRESHOLD must be a named constant in both square and cw modules."""
-        from lab.attacks import square_adapter, cw_adapter
+        from lab.attacks import cw_adapter, square_adapter
+
         self.assertEqual(square_adapter._DETECTION_CONF_THRESHOLD, 0.1)
         self.assertEqual(cw_adapter._DETECTION_CONF_THRESHOLD, 0.1)
 
     def test_fgsm_uses_contract_objective_constants(self) -> None:
         """FGSM loss function must branch on contract constants, not raw string literals."""
-        import lab.attacks.fgsm_adapter as fgsm_mod
         import inspect
+
+        import lab.attacks.fgsm_adapter as fgsm_mod
+
         source = inspect.getsource(fgsm_mod.FGSMAttack._compute_loss)
         # Must reference the contract constant, not the bare string
         self.assertIn("ATTACK_OBJECTIVE_TARGET_CLASS", source)
@@ -546,8 +608,10 @@ class WS4AttackCorrectnessTest(unittest.TestCase):
 
     def test_deepfool_uses_contract_objective_constants(self) -> None:
         """DeepFool _detection_confidence must use contract constants, not raw strings."""
-        import lab.attacks.deepfool_adapter as df_mod
         import inspect
+
+        import lab.attacks.deepfool_adapter as df_mod
+
         source = inspect.getsource(df_mod.DeepFoolAttack._detection_confidence)
         self.assertIn("ATTACK_OBJECTIVE_TARGET_CLASS", source)
         self.assertIn("ATTACK_OBJECTIVE_CLASS_HIDE", source)
@@ -557,18 +621,21 @@ class WS4AttackCorrectnessTest(unittest.TestCase):
     def test_cw_metadata_includes_confidence_used_false(self) -> None:
         """CW _apply_to_tensor metadata must include confidence_used=False."""
         from lab.attacks.cw_adapter import CWAttack
+
         model = _DummyCWModel()
         attack = CWAttack(c=1.0, max_iter=2, lr=0.01, binary_search_steps=1, early_stop=False)
         x = torch.zeros(1, 3, 64, 64)
         with mock.patch.object(
-            CWAttack, "_count_detections",
+            CWAttack,
+            "_count_detections",
             side_effect=[0],  # baseline=0 → skipped path
         ):
             _, meta = attack._apply_to_tensor(x, model)
         # skipped path does not include confidence_used
         # Test the non-skipped path instead
         with mock.patch.object(
-            CWAttack, "_count_detections",
+            CWAttack,
+            "_count_detections",
             side_effect=[5] + [3] * 20,
         ):
             _, meta = attack._apply_to_tensor(x, model)

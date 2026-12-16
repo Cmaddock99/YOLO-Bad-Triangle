@@ -47,6 +47,12 @@ class _BaseCDogAdapter(BaseDefense):
     )
     sharpen_alpha: float = 0.0
     routing_enabled: bool = False
+
+    @property
+    def consumes_attack_metadata(self) -> bool:
+        """Routing picks a mode from the attack name, so only then does c_dog get it."""
+        return bool(self.routing_enabled)
+
     attack_hint: str = ""
     low_noise_hf: float = 0.03
     strong_hf: float = 0.08

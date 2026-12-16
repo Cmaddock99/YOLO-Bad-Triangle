@@ -1,0 +1,61 @@
+# Varela 2026 Part III's training-free patch localiser as lab defense rows (2026-12-04), next to our
+# own finder. Rows:
+#   none                  no defense (reference)
+#   selfat_v2_n0          our finder (selfat_v2_hide pick at 0.7, marked pixels only, Telea radius 7):
+#                         identical to the row in configs/patch_defenses_selfat_v2.yaml
+#   varela_p3             the paper's localiser: window sides 128/157/202 (4/6/10 % of the 640 frame),
+#                         one window per photo, the paper's tuning-split thresholds (built in; his
+#                         results/t18_thresholds_tuning.json), grey fill
+#   varela_multi          his t13 sides 64/90/128/157/202 with the suppress-and-search step repeated up
+#                         to 8 windows per photo (our photos carry a patch on every person); thresholds
+#                         fitted on 200 clean training photos (scripts/analysis/fit_residual_null.py,
+#                         $VARELA_NULL_PATH); grey fill
+#   varela_multi_inpaint  varela_multi with Telea inpainting (radius 3, his t13 setting) instead of grey
+# The residual_localiser rows share one map per photo through $VARELA_MAP_CACHE (a map costs about
+# 26 s per photo on the NUC CPU; the window search and masking are cheap).
+#
+# Practice sets only (defense_baseline_sweep.py --datasets inria_val100 person_val150) unless a
+# study's RULE.md says otherwise. First use: outputs/defense_research/varela_check_v1/RULE.md.
+#
+# Environment: SAC_ROOT, SELFAT_V2_CHECKPOINT_PATH + SELFAT_V2_THRESHOLD (0.7),
+# VARELA_DENOISER_PATH (his weights/denoiser/run_seed42_v2/best/ema.pt), VARELA_NULL_PATH,
+# VARELA_MAP_CACHE.
+defenses:
+  - none
+  - selfat_v2_n0
+  - varela_p3
+  - varela_multi
+  - varela_multi_inpaint
+
+defense_params:
+  selfat_v2_n0:
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SELFAT_V2_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: ${SELFAT_V2_THRESHOLD}
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: "none"
+    dilate_px: 0
+    inpaint_radius: 7
+    inpaint_method: telea
+  varela_p3: &varela
+    plugin: residual_localiser
+    weights_path: ${VARELA_DENOISER_PATH}
+    sides: "128,157,202"
+    max_windows: 1
+    fill: grey
+    cache_dir: ${VARELA_MAP_CACHE}
+  varela_multi:
+    <<: *varela
+    sides: "64,90,128,157,202"
+    null_path: ${VARELA_NULL_PATH}
+    max_windows: 8
+  varela_multi_inpaint:
+    <<: *varela
+    sides: "64,90,128,157,202"
+    null_path: ${VARELA_NULL_PATH}
+    max_windows: 8
+    fill: telea
+    inpaint_radius: 3

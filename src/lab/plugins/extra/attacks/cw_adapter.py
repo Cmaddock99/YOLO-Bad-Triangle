@@ -10,9 +10,9 @@ import torch
 import torch.nn.functional as F
 
 from lab.attacks.base_attack import BaseAttack
-from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
 from lab.attacks.framework_registry import register_attack_plugin
 from lab.config.contracts import PIXEL_MAX
+from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
 
 # Below-production-default threshold used to count detections inside the attack loop.
 # Intentionally low so weak detections are still counted against the adversary.
@@ -61,8 +61,12 @@ class CWAttack(FGSMAttack):
 
     def _count_detections(self, outputs: Any) -> int:
         """Count detections above a low confidence threshold."""
+        tensors = self._iter_output_tensors(outputs)
+        anchor_conf = self._anchor_confidence(tensors)
+        if anchor_conf is not None:
+            return int((anchor_conf > _DETECTION_CONF_THRESHOLD).sum().item())
         count = 0
-        for t in self._iter_output_tensors(outputs):
+        for t in tensors:
             if t.ndim >= 2 and t.shape[-1] >= 5:
                 conf = t[..., 4]
                 count += int((conf > _DETECTION_CONF_THRESHOLD).sum().item())
@@ -123,9 +127,7 @@ class CWAttack(FGSMAttack):
                     with torch.inference_mode(False):
                         check_out = torch_model(x_check)
                     n_det = self._count_detections(check_out)
-                    improved = n_det < best_det or (
-                        n_det == best_det and l2_val < best_l2
-                    )
+                    improved = n_det < best_det or (n_det == best_det and l2_val < best_l2)
                     if improved:
                         best_det = n_det
                         best_l2 = l2_val
@@ -193,9 +195,11 @@ class CWAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(

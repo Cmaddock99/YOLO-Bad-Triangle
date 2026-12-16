@@ -1,0 +1,91 @@
+# Erase-step check (2026-11-25): does a gentler erase step help the fine-tuned patch finder (sac_ft)
+# on COCO's tiny and small people? The candidate rows change only HOW found regions are erased;
+# finding is identical (same checkpoint, threshold and post-processing as sac_ft):
+#   sac_ft_b<N>  complete: bbox, erase each found region's whole bounding box (as sac_ft does)
+#   sac_ft_n<N>  complete: none, erase only the marked pixels
+#   <N>          dilate_px, the margin grown around each region before inpainting (sac_ft: 8)
+#   oracle_d<N>  the oracle (true patch boxes from the attack) with an N px margin: the best any
+#                finder could do with that erase step.
+#
+# Candidate rows are for the PRACTICE sets only (defense_baseline_sweep.py --datasets
+# person_val150 inria_val100). The pick follows scripts/analysis/pick_defense_setting.py with its
+# rule fixed before the run (selection.json in outputs/defense_research/erase_check_v1/). Only the
+# pick, and the oracle with the same margin, is then scored once on the test sets, always with an
+# explicit --defenses list. The rows of configs/patch_defenses_learned_v2.yaml are repeated
+# unchanged, so a test-set sweep with this file reuses every finished run.
+#
+# Environment: SAC_ROOT (SegmentAndComplete clone), SAC_APDE_CHECKPOINT_PATH,
+# SAC_FT_CHECKPOINT_PATH + SAC_FT_THRESHOLD (outputs/defense_research/patch_finder_ft/v1_nuc:
+# best.pth and the threshold in its selection.json, 0.3), DPC_UNET_CHECKPOINT_PATH.
+defenses:
+  - none
+  - bit_depth
+  - jpeg_preprocess
+  - median_preprocess
+  - c_dog
+  - blind_patch_recover
+  - oracle_patch_recover
+  - sac_apde
+  - sac_ft
+  - sac_ft_b4
+  - sac_ft_b2
+  - sac_ft_b0
+  - sac_ft_n8
+  - sac_ft_n4
+  - sac_ft_n2
+  - sac_ft_n0
+  - oracle_d4
+  - oracle_d2
+  - oracle_d0
+
+defense_params:
+  c_dog:
+    checkpoint_path: ${DPC_UNET_CHECKPOINT_PATH}
+  blind_patch_recover:
+    score_percentile: 99.0
+    min_area_frac: 0.01
+    max_area_frac: 0.20
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+    max_regions: 8
+  oracle_patch_recover: &oracle
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  sac_apde:
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_APDE_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: 0.5
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: bbox
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  sac_ft: &sac_ft
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_FT_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: ${SAC_FT_THRESHOLD}
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: bbox
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  # Candidates: everything as sac_ft except the keys listed.
+  sac_ft_b4: {<<: *sac_ft, dilate_px: 4}
+  sac_ft_b2: {<<: *sac_ft, dilate_px: 2}
+  sac_ft_b0: {<<: *sac_ft, dilate_px: 0}
+  sac_ft_n8: {<<: *sac_ft, complete: "none"}
+  sac_ft_n4: {<<: *sac_ft, complete: "none", dilate_px: 4}
+  sac_ft_n2: {<<: *sac_ft, complete: "none", dilate_px: 2}
+  sac_ft_n0: {<<: *sac_ft, complete: "none", dilate_px: 0}
+  # Oracle references: everything as oracle_patch_recover except the margin.
+  oracle_d4: {<<: *oracle, plugin: oracle_patch_recover, dilate_px: 4}
+  oracle_d2: {<<: *oracle, plugin: oracle_patch_recover, dilate_px: 2}
+  oracle_d0: {<<: *oracle, plugin: oracle_patch_recover, dilate_px: 0}

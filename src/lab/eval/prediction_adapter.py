@@ -6,9 +6,17 @@ from typing import Any
 from .prediction_schema import PredictionRecord
 
 
-def normalize_ultralytics_result(result: Any, *, model_name: str) -> PredictionRecord:
-    """Convert one Ultralytics result object into framework prediction schema."""
-    image_path = Path(str(getattr(result, "path", "unknown_image")))
+def normalize_ultralytics_result(
+    result: Any, *, model_name: str, image_path: Path | str | None = None
+) -> PredictionRecord:
+    """Convert one Ultralytics result object into framework prediction schema.
+
+    ``image_path`` names the input photo. Pass it when the result's own ``path`` isn't the file:
+    for a list source, ultralytics reports ``image0.jpg``, ``image1.jpg``, ...
+    """
+    image_path = Path(
+        str(image_path if image_path is not None else getattr(result, "path", "unknown_image"))
+    )
     boxes_xyxy: list[list[float]] = []
     scores: list[float] = []
     class_ids: list[int] = []

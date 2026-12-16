@@ -38,7 +38,14 @@ _ARTIFACT_PROVENANCE_KEYS = (
 )
 PLACEMENT_LARGEST_PERSON_TORSO = "largest_person_torso"
 PLACEMENT_OFF_OBJECT_FIXED = "off_object_fixed"
-PLACEMENT_MODES = {PLACEMENT_LARGEST_PERSON_TORSO, PLACEMENT_OFF_OBJECT_FIXED}
+# Opt-in (2026-11-21): one patch on the torso of EVERY detected person, as in the standard
+# person-patch evaluations (Thys 2019, APDE). largest_person_torso stays the default.
+PLACEMENT_ALL_PERSONS_TORSO = "all_persons_torso"
+PLACEMENT_MODES = {
+    PLACEMENT_LARGEST_PERSON_TORSO,
+    PLACEMENT_OFF_OBJECT_FIXED,
+    PLACEMENT_ALL_PERSONS_TORSO,
+}
 
 
 @dataclass
@@ -49,6 +56,10 @@ class PretrainedPatchAttackAdapter(BaseAttack):
     clean_detect_conf: float = 0.5
     clean_detect_iou: float = 0.7
     placement_mode: str = PLACEMENT_LARGEST_PERSON_TORSO
+    # None = legacy fixed pixel size. Otherwise the patch side = person_scale x height of
+    # the chosen person box (clamped to [min_patch_px, image size]).
+    person_scale: float | None = None
+    min_patch_px: int = 16
     fallback_mode: str = field(default="center", init=False)
     person_class_id: int = field(default=0, init=False)
     name: str = "pretrained_patch"
@@ -81,12 +92,19 @@ class PretrainedPatchAttackAdapter(BaseAttack):
         self.artifact_path = str(self._artifact_path)
         self.clean_detect_conf = float(self.clean_detect_conf)
         self.clean_detect_iou = float(self.clean_detect_iou)
-        self.placement_mode = str(self.placement_mode or PLACEMENT_LARGEST_PERSON_TORSO).strip().lower()
+        self.placement_mode = (
+            str(self.placement_mode or PLACEMENT_LARGEST_PERSON_TORSO).strip().lower()
+        )
         if self.placement_mode not in PLACEMENT_MODES:
             raise ValueError(
                 f"placement_mode must be one of {sorted(PLACEMENT_MODES)}, "
                 f"got: {self.placement_mode}"
             )
+        if self.person_scale is not None:
+            self.person_scale = float(self.person_scale)
+            if not 0.0 < self.person_scale <= 1.0:
+                raise ValueError(f"person_scale must be in (0, 1], got: {self.person_scale}")
+        self.min_patch_px = int(self.min_patch_px)
         self._artifact_provenance = self._load_artifact_provenance(self._artifact_path)
 
     @staticmethod
@@ -117,11 +135,7 @@ class PretrainedPatchAttackAdapter(BaseAttack):
                 continue
             if not isinstance(payload, dict):
                 continue
-            provenance = {
-                key: payload[key]
-                for key in _ARTIFACT_PROVENANCE_KEYS
-                if key in payload
-            }
+            provenance = {key: payload[key] for key in _ARTIFACT_PROVENANCE_KEYS if key in payload}
             if provenance:
                 return provenance
         return None
@@ -169,9 +183,9 @@ class PretrainedPatchAttackAdapter(BaseAttack):
         yolo = getattr(model, "_model", None)
         if yolo is None or not hasattr(yolo, "predict"):
             return []
-        clean_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+        # Ultralytics treats numpy input as BGR (like cv2.imread); passing RGB swapped colours.
         results = yolo.predict(
-            source=clean_rgb,
+            source=image_bgr,
             save=False,
             verbose=False,
             conf=self.clean_detect_conf,
@@ -216,6 +230,24 @@ class PretrainedPatchAttackAdapter(BaseAttack):
         left = int(np.clip(round(img_w * margin_ratio), 0, max(img_w - patch_w, 0)))
         return top, left
 
+    def _scaled_patch(self, box: list[float], image_shape: tuple[int, int, int]) -> np.ndarray:
+        side = round(float(self.person_scale or 0.0) * (box[3] - box[1]))
+        side = int(np.clip(side, self.min_patch_px, min(image_shape[0], image_shape[1])))
+        interp = cv2.INTER_AREA if side < self._base_patch_bgr.shape[0] else cv2.INTER_LINEAR
+        return cv2.resize(self._base_patch_bgr, (side, side), interpolation=interp)
+
+    @staticmethod
+    def _torso_position(
+        box: list[float], patch_hw: tuple[int, int], image_shape: tuple[int, int, int]
+    ) -> tuple[int, int]:
+        x1, y1, x2, y2 = box
+        patch_h, patch_w = patch_hw
+        cx = int((x1 + x2) / 2)
+        cy = int(y1 + 0.35 * (y2 - y1))
+        top = int(np.clip(cy - patch_h // 2, 0, image_shape[0] - patch_h))
+        left = int(np.clip(cx - patch_w // 2, 0, image_shape[1] - patch_w))
+        return top, left
+
     def apply(
         self,
         image: np.ndarray,
@@ -228,25 +260,36 @@ class PretrainedPatchAttackAdapter(BaseAttack):
         patch_h, patch_w = patch_bgr.shape[:2]
         boxes = self._detect_person_boxes(image, model)
         person_found = bool(boxes)
+        placements: list[tuple[int, int, np.ndarray]] = []
         if self.placement_mode == PLACEMENT_OFF_OBJECT_FIXED:
             top, left = self._off_object_position(image.shape, (patch_h, patch_w))  # type: ignore[arg-type]
             fallback_used = False
         elif person_found:
-            x1, y1, x2, y2 = max(
-                boxes,
-                key=lambda box: (box[2] - box[0]) * (box[3] - box[1]),
-            )
-            cx = int((x1 + x2) / 2)
-            cy = int(y1 + 0.35 * (y2 - y1))
-            top = int(np.clip(cy - patch_h // 2, 0, image.shape[0] - patch_h))
-            left = int(np.clip(cx - patch_w // 2, 0, image.shape[1] - patch_w))
+            largest = max(boxes, key=lambda box: (box[2] - box[0]) * (box[3] - box[1]))
+            targets = [largest]
+            if self.placement_mode == PLACEMENT_ALL_PERSONS_TORSO:
+                # Smallest first, so the patch of a larger (usually nearer) person lands on top.
+                targets = sorted(boxes, key=lambda box: (box[2] - box[0]) * (box[3] - box[1]))
+            for box in targets:
+                placed_patch = patch_bgr
+                if self.person_scale is not None:
+                    placed_patch = self._scaled_patch(box, image.shape)  # type: ignore[arg-type]
+                top_i, left_i = self._torso_position(box, placed_patch.shape[:2], image.shape)  # type: ignore[arg-type]
+                placements.append((top_i, left_i, placed_patch))
+            # Legacy metadata fields describe the largest person's patch (the last one placed).
+            top, left, last_patch = placements[-1]
+            patch_h, patch_w = last_patch.shape[:2]
             fallback_used = False
         else:
             top = image.shape[0] // 2 - patch_h // 2
             left = image.shape[1] // 2 - patch_w // 2
             fallback_used = True
         attacked = image.copy()
-        attacked[top : top + patch_h, left : left + patch_w] = patch_bgr
+        if not placements:
+            placements.append((top, left, patch_bgr))
+        for top_i, left_i, placed_patch in placements:
+            ph, pw = placed_patch.shape[:2]
+            attacked[top_i : top_i + ph, left_i : left_i + pw] = placed_patch
         metadata: dict[str, Any] = {
             "attack": "pretrained_patch",
             "artifact_path": str(self._artifact_path),
@@ -257,6 +300,7 @@ class PretrainedPatchAttackAdapter(BaseAttack):
                 int(self._base_patch_bgr.shape[1]),
             ],
             "placement_mode": self.placement_mode,
+            "person_scale": self.person_scale,
             "fallback_mode": self.fallback_mode,
             "clean_detect_conf": self.clean_detect_conf,
             "clean_detect_iou": self.clean_detect_iou,
@@ -270,6 +314,14 @@ class PretrainedPatchAttackAdapter(BaseAttack):
                 "placement_mode": self.placement_mode,
             },
         }
+        if self.placement_mode == PLACEMENT_ALL_PERSONS_TORSO:
+            metadata["prediction_metadata"]["placements"] = [
+                {"top": int(t), "left": int(lf), "size": [int(pp.shape[0]), int(pp.shape[1])]}
+                for t, lf, pp in placements
+            ]
+            metadata["prediction_metadata"]["patched_persons"] = (
+                len(placements) if person_found else 0
+            )
         if self._artifact_provenance is not None:
             metadata["artifact_provenance"] = dict(self._artifact_provenance)
         return attacked, metadata

@@ -8,9 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from lab.reporting.aggregate import generate_dashboard as generate_dashboard_namespace
 from lab.reporting.aggregate import dashboard as generate_dashboard
-from scripts import auto_cycle, generate_dashboard as generate_dashboard_cli
+from lab.reporting.aggregate import generate_dashboard as generate_dashboard_namespace
+from scripts import auto_cycle
+from scripts import generate_dashboard as generate_dashboard_cli
 
 
 class AutoCycleTrainingSignalTest(unittest.TestCase):
@@ -64,7 +65,9 @@ class AutoCycleTrainingSignalTest(unittest.TestCase):
                 }
 
                 auto_cycle._write_training_signal(state, validation_results)
-                signal = json.loads((tmp_outputs / "cycle_training_signal.json").read_text(encoding="utf-8"))
+                signal = json.loads(
+                    (tmp_outputs / "cycle_training_signal.json").read_text(encoding="utf-8")
+                )
                 self.assertEqual(signal["ranking_source"], "phase4_map50")
                 self.assertEqual(signal["worst_attack"], "deepfool")
                 self.assertEqual(signal["worst_attack_params"], {"attack.params.epsilon": 0.1})
@@ -79,14 +82,24 @@ class AutoCycleTrainingSignalTest(unittest.TestCase):
             original_outputs = auto_cycle.OUTPUTS
             auto_cycle.OUTPUTS = tmp_outputs
             try:
-                state = {"cycle_id": "cycle_test", "finished_at": "2026-03-26T10:00:00", "best_attack_params": {}}
+                state = {
+                    "cycle_id": "cycle_test",
+                    "finished_at": "2026-03-26T10:00:00",
+                    "best_attack_params": {},
+                }
                 validation_results = {
                     "validate_baseline": {"attack": None, "defense": None, "detections": 100},
                     "validate_atk_blur": {"attack": "blur", "defense": "none", "detections": 75},
-                    "validate_blur_bit_depth": {"attack": "blur", "defense": "bit_depth", "detections": 78},
+                    "validate_blur_bit_depth": {
+                        "attack": "blur",
+                        "defense": "bit_depth",
+                        "detections": 78,
+                    },
                 }
                 auto_cycle._write_training_signal(state, validation_results)
-                signal = json.loads((tmp_outputs / "cycle_training_signal.json").read_text(encoding="utf-8"))
+                signal = json.loads(
+                    (tmp_outputs / "cycle_training_signal.json").read_text(encoding="utf-8")
+                )
                 self.assertEqual(signal["ranking_source"], "phase4_detection_recovery")
                 self.assertEqual(signal["worst_attack"], "blur")
             finally:
@@ -309,7 +322,9 @@ class DashboardSelectionTest(unittest.TestCase):
             sweep = generate_dashboard._load_sweep(report_dir)
             self.assertIsNotNone(sweep)
             self.assertEqual(int(sweep["baseline_detections"]), 1400)
-            blur_row = next(row for row in sweep["runs"] if row["attack"] == "blur" and row["defense"] == "none")
+            blur_row = next(
+                row for row in sweep["runs"] if row["attack"] == "blur" and row["defense"] == "none"
+            )
             self.assertEqual(int(blur_row["total_detections"]), 800)
 
     def test_load_sweep_keeps_imported_patch_rows_distinct_by_artifact_and_placement(self) -> None:
@@ -567,9 +582,27 @@ class DashboardSelectionTest(unittest.TestCase):
                 "label": "Mar 26 10:00",
                 "baseline_detections": 100,
                 "runs": [
-                    {"attack": "fgsm", "defense": "none", "detection_drop": 0.0, "total_detections": 100, "avg_confidence": 0.8},
-                    {"attack": "deepfool", "defense": "none", "detection_drop": 0.0, "total_detections": 100, "avg_confidence": 0.8},
-                    {"attack": "deepfool", "defense": "bit_depth", "detection_drop": 5.0, "total_detections": 95, "avg_confidence": 0.8},
+                    {
+                        "attack": "fgsm",
+                        "defense": "none",
+                        "detection_drop": 0.0,
+                        "total_detections": 100,
+                        "avg_confidence": 0.8,
+                    },
+                    {
+                        "attack": "deepfool",
+                        "defense": "none",
+                        "detection_drop": 0.0,
+                        "total_detections": 100,
+                        "avg_confidence": 0.8,
+                    },
+                    {
+                        "attack": "deepfool",
+                        "defense": "bit_depth",
+                        "detection_drop": 5.0,
+                        "total_detections": 95,
+                        "avg_confidence": 0.8,
+                    },
                 ],
             }
         ]
@@ -699,7 +732,11 @@ class AutoCycleProfileTest(unittest.TestCase):
                         runs_root=tmp,
                     )
             self.assertTrue(ok)
-            command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+            command = (
+                run_mock.call_args.kwargs["args"]
+                if "args" in run_mock.call_args.kwargs
+                else run_mock.call_args[0][0]
+            )
             self.assertIn("--profile", command)
             self.assertIn("yolo11n_lab_v1", command)
         finally:
@@ -726,7 +763,11 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                 reporting_source_phase="phase1",
             )
             self.assertTrue(ok)
-            command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+            command = (
+                run_mock.call_args.kwargs["args"]
+                if "args" in run_mock.call_args.kwargs
+                else run_mock.call_args[0][0]
+            )
             self.assertEqual(command[1], "scripts/run_unified.py")
             self.assertEqual(command[2], "sweep")
             self.assertIn("--max-images", command)
@@ -753,7 +794,11 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             )
 
         self.assertTrue(ok)
-        command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+        command = (
+            run_mock.call_args.kwargs["args"]
+            if "args" in run_mock.call_args.kwargs
+            else run_mock.call_args[0][0]
+        )
         self.assertIn("--no-team-summary", command)
         self.assertIn("--no-failure-gallery", command)
         self.assertIn("--no-compat-dashboard", command)
@@ -770,7 +815,11 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             )
 
         self.assertTrue(ok)
-        command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+        command = (
+            run_mock.call_args.kwargs["args"]
+            if "args" in run_mock.call_args.kwargs
+            else run_mock.call_args[0][0]
+        )
         self.assertNotIn("--team-summary", command)
         self.assertNotIn("--no-team-summary", command)
         self.assertNotIn("--failure-gallery", command)
@@ -795,7 +844,11 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                     sweep_phases="1",
                 )
             self.assertTrue(ok)
-            command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+            command = (
+                run_mock.call_args.kwargs["args"]
+                if "args" in run_mock.call_args.kwargs
+                else run_mock.call_args[0][0]
+            )
             self.assertEqual(command[1], "scripts/run_unified.py")
             self.assertEqual(command[2], "sweep")
             self.assertIn("--profile", command)
@@ -811,11 +864,14 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             "runs_root": "outputs/framework_runs/test",
             "report_root": "outputs/framework_reports/test",
         }
-        with mock.patch.object(auto_cycle, "ALL_ATTACKS", ["deepfool"]), mock.patch.object(
-            auto_cycle, "SLOW_ATTACKS", set()
-        ), mock.patch("scripts.auto_cycle.run_sweep", return_value=True) as run_sweep_mock, mock.patch(
-            "scripts.auto_cycle._rank_attacks",
-            return_value=["deepfool"],
+        with (
+            mock.patch.object(auto_cycle, "ALL_ATTACKS", ["deepfool"]),
+            mock.patch.object(auto_cycle, "SLOW_ATTACKS", set()),
+            mock.patch("scripts.auto_cycle.run_sweep", return_value=True) as run_sweep_mock,
+            mock.patch(
+                "scripts.auto_cycle._rank_attacks",
+                return_value=["deepfool"],
+            ),
         ):
             ok = auto_cycle.phase1(state)
 
@@ -834,9 +890,12 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             "runs_root": "outputs/framework_runs/test",
             "report_root": "outputs/framework_reports/test",
         }
-        with mock.patch("scripts.auto_cycle.run_sweep", return_value=True) as run_sweep_mock, mock.patch(
-            "scripts.auto_cycle._rank_defense_lists",
-            return_value=(["bit_depth"], ["bit_depth", "jpeg_preprocess"]),
+        with (
+            mock.patch("scripts.auto_cycle.run_sweep", return_value=True) as run_sweep_mock,
+            mock.patch(
+                "scripts.auto_cycle._rank_defense_lists",
+                return_value=(["bit_depth"], ["bit_depth", "jpeg_preprocess"]),
+            ),
         ):
             ok = auto_cycle.phase2(state)
 
@@ -889,9 +948,17 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             ok = auto_cycle.phase4(state)
 
         self.assertTrue(ok)
-        defended_run_names = {c["run_name"] for c in run_calls if str(c.get("run_name")).startswith("validate_deepfool_")}
-        self.assertEqual(defended_run_names, {"validate_deepfool_c_dog", "validate_deepfool_bit_depth"})
-        bit_depth_call = next(c for c in run_calls if c.get("run_name") == "validate_deepfool_bit_depth")
+        defended_run_names = {
+            c["run_name"]
+            for c in run_calls
+            if str(c.get("run_name")).startswith("validate_deepfool_")
+        }
+        self.assertEqual(
+            defended_run_names, {"validate_deepfool_c_dog", "validate_deepfool_bit_depth"}
+        )
+        bit_depth_call = next(
+            c for c in run_calls if c.get("run_name") == "validate_deepfool_bit_depth"
+        )
         self.assertEqual(bit_depth_call.get("overrides"), {"attack.params.steps": 170})
 
     def test_phase4_slow_attacks_run_locally_with_image_cap(self) -> None:
@@ -952,7 +1019,9 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                 "source_phase": "phase4",
             },
         )
-        defended_call = next(c for c in run_calls if c.get("run_name") == "validate_deepfool_bit_depth")
+        defended_call = next(
+            c for c in run_calls if c.get("run_name") == "validate_deepfool_bit_depth"
+        )
         self.assertEqual(
             defended_call.get("reporting_context"),
             {
@@ -1009,21 +1078,29 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                 "tune_history": {},
             }
             try:
-                with mock.patch("scripts.auto_cycle.pre_tune_consistency_check", return_value=["bit_depth"]), mock.patch(
-                    "scripts.auto_cycle.read_metrics",
-                    side_effect=[
-                        {"predictions": {"confidence": {"mean": 0.8}, "total_detections": 100}},
-                        {"predictions": {"confidence": {"mean": 0.7}, "total_detections": 80}},
-                    ],
-                ), mock.patch("scripts.auto_cycle.run_single", return_value=True), mock.patch(
-                    "scripts.auto_cycle._three_point_scan",
-                    return_value=None,
-                ), mock.patch(
-                    "scripts.auto_cycle._coordinate_descent",
-                    side_effect=[({}, 0.1, []), ({}, 0.2, [])],
-                ), mock.patch("scripts.auto_cycle.save_state"), mock.patch(
-                    "scripts.auto_cycle.log"
-                ) as log_mock:
+                with (
+                    mock.patch(
+                        "scripts.auto_cycle.pre_tune_consistency_check", return_value=["bit_depth"]
+                    ),
+                    mock.patch(
+                        "scripts.auto_cycle.read_metrics",
+                        side_effect=[
+                            {"predictions": {"confidence": {"mean": 0.8}, "total_detections": 100}},
+                            {"predictions": {"confidence": {"mean": 0.7}, "total_detections": 80}},
+                        ],
+                    ),
+                    mock.patch("scripts.auto_cycle.run_single", return_value=True),
+                    mock.patch(
+                        "scripts.auto_cycle._three_point_scan",
+                        return_value=None,
+                    ),
+                    mock.patch(
+                        "scripts.auto_cycle._coordinate_descent",
+                        side_effect=[({}, 0.1, []), ({}, 0.2, [])],
+                    ),
+                    mock.patch("scripts.auto_cycle.save_state"),
+                    mock.patch("scripts.auto_cycle.log") as log_mock,
+                ):
                     ok = auto_cycle.phase3(state)
             finally:
                 auto_cycle.OUTPUTS = original_outputs
@@ -1045,9 +1122,13 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             auto_cycle.PAUSE_FILE = tmp_outputs / ".cycle.pause"
             state = {"checkpoint_fingerprint": "old-fp"}
             try:
-                with mock.patch("scripts.auto_cycle._current_checkpoint_fingerprint", return_value="new-fp"), mock.patch(
-                    "scripts.auto_cycle.wait_if_paused"
-                ) as wait_mock, mock.patch("scripts.auto_cycle.save_state"):
+                with (
+                    mock.patch(
+                        "scripts.auto_cycle._current_checkpoint_fingerprint", return_value="new-fp"
+                    ),
+                    mock.patch("scripts.auto_cycle.wait_if_paused") as wait_mock,
+                    mock.patch("scripts.auto_cycle.save_state"),
+                ):
                     auto_cycle.maybe_pause_for_checkpoint_update(state, next_phase=3)
                 self.assertTrue(auto_cycle.PAUSE_FILE.exists())
                 self.assertEqual(state["checkpoint_fingerprint"], "new-fp")
@@ -1065,9 +1146,10 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                 auto_cycle.subprocess.TimeoutExpired(cmd=["python"], timeout=10),
                 0,
             ]
-            with mock.patch("scripts.auto_cycle.subprocess.Popen", return_value=proc) as popen_mock, mock.patch(
-                "scripts.auto_cycle.os.killpg"
-            ) as killpg_mock:
+            with (
+                mock.patch("scripts.auto_cycle.subprocess.Popen", return_value=proc) as popen_mock,
+                mock.patch("scripts.auto_cycle.os.killpg") as killpg_mock,
+            ):
                 ok = auto_cycle.run_single(
                     attack="deepfool",
                     defense="none",
@@ -1078,7 +1160,9 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                     timeout_seconds=10,
                 )
             self.assertFalse(ok)
-            self.assertEqual(popen_mock.call_args.kwargs["start_new_session"], auto_cycle.os.name != "nt")
+            self.assertEqual(
+                popen_mock.call_args.kwargs["start_new_session"], auto_cycle.os.name != "nt"
+            )
             if auto_cycle.os.name != "nt":
                 killpg_mock.assert_called_once_with(proc.pid, auto_cycle.signal.SIGTERM)
             else:
@@ -1102,7 +1186,11 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
                 )
 
             self.assertTrue(ok)
-            command = run_mock.call_args.kwargs["args"] if "args" in run_mock.call_args.kwargs else run_mock.call_args[0][0]
+            command = (
+                run_mock.call_args.kwargs["args"]
+                if "args" in run_mock.call_args.kwargs
+                else run_mock.call_args[0][0]
+            )
             self.assertIn("reporting_context.run_role=tune", command)
             self.assertIn("reporting_context.dataset_scope=tune", command)
             self.assertIn("reporting_context.authority=diagnostic", command)
@@ -1117,13 +1205,23 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             "best_defense_params": {},
             "tune_history": {},
         }
-        with mock.patch("scripts.auto_cycle.pre_tune_consistency_check", return_value=["bit_depth"]) as gate_mock, mock.patch(
-            "scripts.auto_cycle.read_metrics",
-            return_value={"predictions": {"confidence": {"mean": 0.8}, "total_detections": 100}},
-        ), mock.patch("scripts.auto_cycle.run_single", return_value=True), mock.patch(
-            "scripts.auto_cycle._coordinate_descent",
-            return_value=({}, 0.1, []),
-        ), mock.patch("scripts.auto_cycle.save_state"):
+        with (
+            mock.patch(
+                "scripts.auto_cycle.pre_tune_consistency_check", return_value=["bit_depth"]
+            ) as gate_mock,
+            mock.patch(
+                "scripts.auto_cycle.read_metrics",
+                return_value={
+                    "predictions": {"confidence": {"mean": 0.8}, "total_detections": 100}
+                },
+            ),
+            mock.patch("scripts.auto_cycle.run_single", return_value=True),
+            mock.patch(
+                "scripts.auto_cycle._coordinate_descent",
+                return_value=({}, 0.1, []),
+            ),
+            mock.patch("scripts.auto_cycle.save_state"),
+        ):
             auto_cycle.phase3(state)
         gate_mock.assert_called_once()
         self.assertEqual(state["top_defenses"], ["bit_depth"])
@@ -1143,15 +1241,24 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
         def fake_read_metrics(path: Path) -> dict | None:
             name = Path(path).name
             payloads = {
-                "baseline_none": {"predictions": {"confidence": {"mean": 0.9}, "total_detections": 100}},
-                "consistency_atk_deepfool": {"predictions": {"confidence": {"mean": 0.4}, "total_detections": 40}},
-                "consistency_deepfool_bit_depth": {"predictions": {"confidence": {"mean": 0.7}, "total_detections": 75}},
+                "baseline_none": {
+                    "predictions": {"confidence": {"mean": 0.9}, "total_detections": 100}
+                },
+                "consistency_atk_deepfool": {
+                    "predictions": {"confidence": {"mean": 0.4}, "total_detections": 40}
+                },
+                "consistency_deepfool_bit_depth": {
+                    "predictions": {"confidence": {"mean": 0.7}, "total_detections": 75}
+                },
             }
             return payloads.get(name)
 
-        with mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single), mock.patch(
-            "scripts.auto_cycle.read_metrics",
-            side_effect=fake_read_metrics,
+        with (
+            mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single),
+            mock.patch(
+                "scripts.auto_cycle.read_metrics",
+                side_effect=fake_read_metrics,
+            ),
         ):
             reranked = auto_cycle.pre_tune_consistency_check(state)
 
@@ -1175,9 +1282,12 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             run_calls.append(dict(kwargs))
             return True
 
-        with mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single), mock.patch(
-            "scripts.auto_cycle.read_metrics",
-            return_value={"predictions": {"confidence": {"mean": 0.4}, "total_detections": 40}},
+        with (
+            mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single),
+            mock.patch(
+                "scripts.auto_cycle.read_metrics",
+                return_value={"predictions": {"confidence": {"mean": 0.4}, "total_detections": 40}},
+            ),
         ):
             score = auto_cycle._run_and_score_attack(
                 "deepfool",
@@ -1206,9 +1316,12 @@ class AutoCyclePhaseTwoDesignTest(unittest.TestCase):
             run_calls.append(dict(kwargs))
             return True
 
-        with mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single), mock.patch(
-            "scripts.auto_cycle.read_metrics",
-            return_value={"predictions": {"confidence": {"mean": 0.7}, "total_detections": 75}},
+        with (
+            mock.patch("scripts.auto_cycle.run_single", side_effect=capture_run_single),
+            mock.patch(
+                "scripts.auto_cycle.read_metrics",
+                return_value={"predictions": {"confidence": {"mean": 0.7}, "total_detections": 75}},
+            ),
         ):
             score = auto_cycle._run_and_score_defense(
                 "deepfool",
@@ -1241,12 +1354,18 @@ class TuningEngineTest(unittest.TestCase):
     """Tests for the overhauled coordinate descent tuning engine."""
 
     def test_param_fingerprint_is_deterministic_and_filesystem_safe(self) -> None:
-        fp1 = auto_cycle._param_fingerprint("tune_atk_deepfool", {"attack.params.epsilon": 0.1, "attack.params.steps": 50})
-        fp2 = auto_cycle._param_fingerprint("tune_atk_deepfool", {"attack.params.epsilon": 0.1, "attack.params.steps": 50})
+        fp1 = auto_cycle._param_fingerprint(
+            "tune_atk_deepfool", {"attack.params.epsilon": 0.1, "attack.params.steps": 50}
+        )
+        fp2 = auto_cycle._param_fingerprint(
+            "tune_atk_deepfool", {"attack.params.epsilon": 0.1, "attack.params.steps": 50}
+        )
         self.assertEqual(fp1, fp2)
         self.assertNotIn(" ", fp1)
         self.assertNotIn("/", fp1)
-        fp3 = auto_cycle._param_fingerprint("tune_atk_deepfool", {"attack.params.epsilon": 0.2, "attack.params.steps": 50})
+        fp3 = auto_cycle._param_fingerprint(
+            "tune_atk_deepfool", {"attack.params.epsilon": 0.2, "attack.params.steps": 50}
+        )
         self.assertNotEqual(fp1, fp3)
 
     def test_param_fingerprint_used_for_run_names_enables_cache(self) -> None:
@@ -1268,8 +1387,12 @@ class TuningEngineTest(unittest.TestCase):
             return next(scores, 0.45)
 
         space = {"p": {"init": 10, "min": 1, "max": 100, "scale": "int", "step": 10}}
-        best_params, _, history = auto_cycle._coordinate_descent("test", space, mock_score, "pfx", max_iters=3)
-        committed_values = [h["value"] for h in history if h.get("improved") and h["value"] is not None]
+        _best_params, _, history = auto_cycle._coordinate_descent(
+            "test", space, mock_score, "pfx", max_iters=3
+        )
+        committed_values = [
+            h["value"] for h in history if h.get("improved") and h["value"] is not None
+        ]
         if len(committed_values) >= 2:
             step1 = abs(committed_values[1] - committed_values[0])
             self.assertLessEqual(step1, 10)
@@ -1286,10 +1409,7 @@ class TuningEngineTest(unittest.TestCase):
             "b": {"init": 5, "min": 1, "max": 20, "scale": "int", "step": 2},
         }
         auto_cycle._coordinate_descent("test", space, mock_score, "pfx", max_iters=2)
-        multi_changed = [
-            p for p in probed_params
-            if p.get("a") != 5 and p.get("b") != 5
-        ]
+        multi_changed = [p for p in probed_params if p.get("a") != 5 and p.get("b") != 5]
         self.assertGreater(len(multi_changed), 0, "Should have at least one diagonal probe")
 
     def test_diagonal_probe_skipped_for_single_param_space(self) -> None:
@@ -1332,8 +1452,10 @@ class TuningEngineTest(unittest.TestCase):
 
     def test_per_attack_tune_images_override(self) -> None:
         """TUNE_MAX_IMAGES_BY_ATTACK is applied when scoring attacks and defenses."""
-        with mock.patch("scripts.auto_cycle.run_single", return_value=True) as mock_run, \
-             mock.patch("scripts.auto_cycle.read_metrics", return_value=None):
+        with (
+            mock.patch("scripts.auto_cycle.run_single", return_value=True) as mock_run,
+            mock.patch("scripts.auto_cycle.read_metrics", return_value=None),
+        ):
             auto_cycle._run_and_score_attack("eot_pgd", {}, "test_run", "/tmp/runs", 0.9, 100)
         self.assertEqual(
             mock_run.call_args.kwargs.get("max_images_override"),
@@ -1341,8 +1463,10 @@ class TuningEngineTest(unittest.TestCase):
         )
 
         # Attacks not in the override dict should pass None (use default TUNE_MAX_IMAGES).
-        with mock.patch("scripts.auto_cycle.run_single", return_value=True) as mock_run, \
-             mock.patch("scripts.auto_cycle.read_metrics", return_value=None):
+        with (
+            mock.patch("scripts.auto_cycle.run_single", return_value=True) as mock_run,
+            mock.patch("scripts.auto_cycle.read_metrics", return_value=None),
+        ):
             auto_cycle._run_and_score_attack("deepfool", {}, "test_run2", "/tmp/runs", 0.9, 100)
         self.assertIsNone(mock_run.call_args.kwargs.get("max_images_override"))
 
@@ -1373,7 +1497,9 @@ class TuningEngineTest(unittest.TestCase):
             return scores[idx] if idx < len(scores) else 0.112
 
         space = {"p": {"init": 10, "min": 1, "max": 200, "scale": "int", "step": 5}}
-        _, _, history = auto_cycle._coordinate_descent("test", space, mock_score, "pfx", max_iters=10)
+        _, _, history = auto_cycle._coordinate_descent(
+            "test", space, mock_score, "pfx", max_iters=10
+        )
         max_iter_seen = max((h["iter"] for h in history), default=0)
         self.assertLess(max_iter_seen, 8, "Should converge early due to diminishing returns")
 
@@ -1543,7 +1669,9 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
             new_ckpt.write_bytes(b"new-checkpoint")
             run_dir = Path(tmp) / "validate_deepfool_c_dog"
 
-            with mock.patch.dict(os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(old_ckpt)}, clear=False):
+            with mock.patch.dict(
+                os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(old_ckpt)}, clear=False
+            ):
                 self._write_run_single_resume_artifacts(
                     run_dir,
                     attack="deepfool",
@@ -1561,7 +1689,9 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
                     },
                 )
 
-            with mock.patch.dict(os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(new_ckpt)}, clear=False):
+            with mock.patch.dict(
+                os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(new_ckpt)}, clear=False
+            ):
                 with mock.patch("scripts.auto_cycle.subprocess.run") as run_mock:
                     run_mock.return_value.returncode = 0
                     result = auto_cycle.run_single(
@@ -1592,7 +1722,9 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
             new_ckpt.write_bytes(b"new-checkpoint")
             run_dir = Path(tmp) / "validate_baseline"
 
-            with mock.patch.dict(os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(old_ckpt)}, clear=False):
+            with mock.patch.dict(
+                os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(old_ckpt)}, clear=False
+            ):
                 self._write_run_single_resume_artifacts(
                     run_dir,
                     attack="none",
@@ -1609,7 +1741,9 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
                     },
                 )
 
-            with mock.patch.dict(os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(new_ckpt)}, clear=False):
+            with mock.patch.dict(
+                os.environ, {"DPC_UNET_CHECKPOINT_PATH": str(new_ckpt)}, clear=False
+            ):
                 with mock.patch("scripts.auto_cycle.subprocess.run") as run_mock:
                     result = auto_cycle.run_single(
                         attack="none",
@@ -1675,6 +1809,9 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
                     any("[warn]" in w for w in warnings_logged),
                     f"Expected [warn] prefix in logged output. Logged: {warnings_logged}",
                 )
+                # The cycle report must follow the redirected OUTPUTS, never the real outputs/.
+                self.assertTrue((tmp_outputs / "cycle_report.md").exists())
+                self.assertTrue((tmp_outputs / "cycle_report.csv").exists())
             finally:
                 auto_cycle.OUTPUTS = original_outputs
                 auto_cycle.HISTORY_DIR = original_history
@@ -1688,17 +1825,31 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
         # Defense B: has all mAP50 values and recovers poorly → should be demoted
         validation_results = {
             "validate_baseline": {"attack": None, "defense": "none", "mAP50": 0.60},
-            "validate_atk_deepfool": {"attack": "deepfool", "defense": "none", "mAP50": None},  # missing
+            "validate_atk_deepfool": {
+                "attack": "deepfool",
+                "defense": "none",
+                "mAP50": None,
+            },  # missing
             "validate_atk_blur": {"attack": "blur", "defense": "none", "mAP50": 0.40},
             # bit_depth vs deepfool: missing atk mAP50 — should be skipped but not break
-            "validate_deepfool_bit_depth": {"attack": "deepfool", "defense": "bit_depth", "mAP50": 0.50},
+            "validate_deepfool_bit_depth": {
+                "attack": "deepfool",
+                "defense": "bit_depth",
+                "mAP50": 0.50,
+            },
             # jpeg_preprocess vs blur: valid pair, poor recovery → should be demoted
-            "validate_blur_jpeg_preprocess": {"attack": "blur", "defense": "jpeg_preprocess", "mAP50": 0.30},
+            "validate_blur_jpeg_preprocess": {
+                "attack": "blur",
+                "defense": "jpeg_preprocess",
+                "mAP50": 0.30,
+            },
         }
 
         demoted = auto_cycle._compute_phase4_demotions(validation_results)
         # jpeg_preprocess recovery = (0.30 - 0.40) / (0.60 - 0.40) = -0.5 → demoted
-        self.assertIn("jpeg_preprocess", demoted, "jpeg_preprocess should be demoted (negative recovery)")
+        self.assertIn(
+            "jpeg_preprocess", demoted, "jpeg_preprocess should be demoted (negative recovery)"
+        )
         # bit_depth is skipped because atk mAP50 is missing — must NOT crash
         # If the old break fired, jpeg_preprocess would never be evaluated
 
@@ -1707,7 +1858,11 @@ class WS1ArtifactIntegrityTest(unittest.TestCase):
         validation_results = {
             "validate_baseline": {"attack": None, "defense": "none", "mAP50": 0.60},
             "validate_atk_deepfool": {"attack": "deepfool", "defense": "none", "mAP50": None},
-            "validate_deepfool_bit_depth": {"attack": "deepfool", "defense": "bit_depth", "mAP50": 0.50},
+            "validate_deepfool_bit_depth": {
+                "attack": "deepfool",
+                "defense": "bit_depth",
+                "mAP50": 0.50,
+            },
         }
         demoted = auto_cycle._compute_phase4_demotions(validation_results)
         # bit_depth has no valid recovery data — should not appear either way
@@ -1728,6 +1883,7 @@ class WS7DashboardNoPagesTest(unittest.TestCase):
     def test_generate_accepts_no_pages_kwarg(self) -> None:
         """generate() must accept no_pages kwarg without error."""
         import inspect
+
         sig = inspect.signature(generate_dashboard.generate)
         self.assertIn("no_pages", sig.parameters)
         self.assertFalse(sig.parameters["no_pages"].default)
@@ -1741,12 +1897,14 @@ class WS7DashboardNoPagesTest(unittest.TestCase):
             _pages_path = Path(tmp) / "docs" / "index.html"
             # Patch Path("docs/index.html").resolve() to point at our tmp path
             with mock.patch.object(
-                generate_dashboard, "generate",
+                generate_dashboard,
+                "generate",
                 side_effect=lambda rr, out, *, no_pages=False: None,
             ):
                 # Call real generate with no_pages=True and empty reports — just check signature
                 pass
             # Signature test (structural)
             import inspect
+
             sig = inspect.signature(generate_dashboard.generate)
             self.assertIn("no_pages", sig.parameters)

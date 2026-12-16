@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 import cv2
 import numpy as np
@@ -20,6 +20,8 @@ _INPAINT_METHODS = {
 @dataclass
 @register_defense_plugin("oracle_patch_recover")
 class OraclePatchRecoverDefenseAdapter(BaseDefense):
+    # Oracle baseline: needs the true patch location from the attack metadata.
+    consumes_attack_metadata: ClassVar[bool] = True
     """Oracle upper-bound defense that inpaints the exact known patch region."""
 
     dilate_px: int = 8
@@ -48,6 +50,31 @@ class OraclePatchRecoverDefenseAdapter(BaseDefense):
     ) -> np.ndarray | None:
         if not isinstance(attack_metadata, dict):
             return None
+        placements = attack_metadata.get("placements")
+        if isinstance(placements, list) and placements:
+            # all_persons_torso records every patch; inpaint all of them (the legacy top/left
+            # fields only describe the last one placed).
+            mask = np.zeros(image.shape[:2], dtype=np.uint8)
+            for pl in placements:
+                if (
+                    not isinstance(pl, dict)
+                    or not isinstance(pl.get("size"), list)
+                    or len(pl["size"]) != 2
+                ):
+                    continue
+                t, lf = int(pl.get("top", 0)), int(pl.get("left", 0))
+                b = min(image.shape[0], t + int(pl["size"][0]))
+                r = min(image.shape[1], lf + int(pl["size"][1]))
+                t, lf = max(0, t), max(0, lf)
+                if t < b and lf < r:
+                    mask[t:b, lf:r] = 255
+            if not np.any(mask):
+                return None
+            if self.dilate_px > 0:
+                kernel_size = self.dilate_px * 2 + 1
+                kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+                mask = cv2.dilate(mask, kernel, iterations=1)  # type: ignore[assignment]
+            return mask
         top = attack_metadata.get("top")
         left = attack_metadata.get("left")
         applied_patch_size = attack_metadata.get("applied_patch_size")

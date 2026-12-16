@@ -1,0 +1,48 @@
+# Defense list for scripts/sweeps/defense_baseline_sweep.py with a learned patch finder added
+# (2026-11-24). The baseline rows and their params match the 2026-11-24 defense baseline run
+# (configs/patch_artifacts_defense_research.yaml + blind_patch_recover max_regions 8), so a sweep
+# into that output folder reuses those finished runs and only runs the new rows.
+# configs/patch_artifacts_defense_research.yaml itself is unchanged.
+#
+# Learned finders run the learned_patch_recover plugin under their own row name (plugin: key).
+# SAC_ROOT (SegmentAndComplete clone) and the checkpoint paths come from the environment or --var.
+# sac_apde = SAC's U-Net retrained on APDE's 57 training patch types (Gandolfczjh/APDE weights,
+# SAC_retrained.pth). Its threshold was chosen on the practice sets
+# (outputs/defense_research/patch_finder_eval); SAC's own default is 0.5.
+defenses:
+  - none
+  - bit_depth
+  - jpeg_preprocess
+  - median_preprocess
+  - c_dog
+  - blind_patch_recover
+  - oracle_patch_recover
+  - sac_apde
+
+defense_params:
+  c_dog:
+    checkpoint_path: ${DPC_UNET_CHECKPOINT_PATH}
+  blind_patch_recover:
+    score_percentile: 99.0
+    min_area_frac: 0.01
+    max_area_frac: 0.20
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+    max_regions: 8
+  oracle_patch_recover:
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  sac_apde:
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_APDE_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: 0.5
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: bbox
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea

@@ -1,0 +1,59 @@
+# Defense list for scripts/sweeps/defense_baseline_sweep.py: the v1 rows (unchanged, so a sweep
+# into outputs/defense_research/defense_baseline_v26n reuses every finished run) plus sac_ft, the
+# SAC finder fine-tuned on our own train-set photos (2026-11-24/25,
+# scripts/training/train_patch_finder.py, run outputs/defense_research/patch_finder_ft/v1_nuc).
+#
+# sac_ft's checkpoint and threshold come from that run's selection.json (chosen on the practice
+# pack with the bar set before the run): pass them as SAC_FT_CHECKPOINT_PATH / SAC_FT_THRESHOLD
+# in the environment or with --var. Everything else matches sac_apde, so the two differ only in
+# the finder weights and threshold. SAC_ROOT = the SegmentAndComplete clone.
+defenses:
+  - none
+  - bit_depth
+  - jpeg_preprocess
+  - median_preprocess
+  - c_dog
+  - blind_patch_recover
+  - oracle_patch_recover
+  - sac_apde
+  - sac_ft
+
+defense_params:
+  c_dog:
+    checkpoint_path: ${DPC_UNET_CHECKPOINT_PATH}
+  blind_patch_recover:
+    score_percentile: 99.0
+    min_area_frac: 0.01
+    max_area_frac: 0.20
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+    max_regions: 8
+  oracle_patch_recover:
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  sac_apde:
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_APDE_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: 0.5
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: bbox
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea
+  sac_ft:
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_FT_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: ${SAC_FT_THRESHOLD}
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: bbox
+    dilate_px: 8
+    inpaint_radius: 7
+    inpaint_method: telea

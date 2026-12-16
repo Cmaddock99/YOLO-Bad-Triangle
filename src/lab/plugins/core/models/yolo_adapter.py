@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
 from ultralytics import YOLO
 
 from lab.eval.prediction_adapter import normalize_ultralytics_result
@@ -12,6 +13,19 @@ from lab.eval.prediction_schema import PredictionRecord
 from lab.models.base_model import BaseModel
 from lab.models.framework_registry import register_model
 from lab.models.model_utils import model_label_from_path, normalize_model_path
+
+#: Photos per forward pass when the config's ``predict.batch`` isn't set. Ultralytics runs a list
+#: source as one batch, so unchunked memory grows with the number of photos.
+DEFAULT_PREDICT_BATCH = 16
+
+
+def _photo_size(path: str) -> tuple[int, int]:
+    """(width, height) as ultralytics sees the photo after ``exif_transpose``, from the header."""
+    with Image.open(path) as image:
+        width, height = image.size
+        if image.getexif().get(0x0112, 1) in (5, 6, 7, 8):  # EXIF orientations that swap the axes
+            width, height = height, width
+    return width, height
 
 
 @dataclass
@@ -34,13 +48,29 @@ class YOLOModelAdapter(BaseModel):
             self.load()
 
     def predict(self, images: Iterable[Path], **kwargs: Any) -> list[PredictionRecord]:
+        """Predict in chunks of ``batch`` photos (config ``predict.batch``, default 16).
+
+        Ultralytics runs a list source as ONE batch (``LoadPilAndNumpy``), so a long list needed
+        memory for every photo at once: 288 photos through yolo26m took about 15 GB. Chunked
+        results match that single batch up to float rounding, and each record is named after its
+        photo (for a list source ultralytics reports ``image0.jpg``, ``image1.jpg``, ...).
+        """
         self._ensure_loaded()
         sources = [str(path) for path in images]
-        results = self._model.predict(source=sources, save=False, **kwargs)
-        return [
-            normalize_ultralytics_result(result, model_name=self._model_label)
-            for result in results
-        ]
+        batch = max(1, int(kwargs.pop("batch", None) or DEFAULT_PREDICT_BATCH))
+        if "rect" not in kwargs and len({_photo_size(s) for s in sources}) > 1:
+            # One batch of mixed sizes got the square letterbox (ultralytics' pre_transform sets
+            # auto=False); a chunk of one size would get the tighter auto letterbox instead.
+            kwargs["rect"] = False
+        records: list[PredictionRecord] = []
+        for start in range(0, len(sources), batch):
+            chunk = sources[start : start + batch]
+            results = self._model.predict(source=chunk, save=False, **kwargs)
+            records.extend(
+                normalize_ultralytics_result(result, model_name=self._model_label, image_path=path)
+                for path, result in zip(chunk, results, strict=True)
+            )
+        return records
 
     def validate(self, dataset: Path | str, **kwargs: Any) -> dict[str, Any]:
         self._ensure_loaded()

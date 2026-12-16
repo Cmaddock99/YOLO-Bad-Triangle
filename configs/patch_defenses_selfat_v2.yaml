@@ -1,0 +1,38 @@
+# selfat_v2 finder as a lab defense (2026-11-27), next to the finder it replaces.
+# Rows:
+#   none          no defense (reference)
+#   sac_ft_n0     the fine-tuned finder that adaptive_v1 broke (patch_finder_ft/v1_nuc/best.pth at
+#                 0.3), erasing only the marked pixels with no margin: identical to the sac_ft_n0 row
+#                 of configs/patch_defenses_erase_check_v1.yaml
+#   selfat_v2_n0  selfat_v2's winning finder (selfat_v2/colab/selfat_v2_hide/best.pth, step 3000,
+#                 sha256 bd3d1f46...) at its picked threshold 0.7, with the same erase step
+# Both finder rows use the mask the finder studies scored: complete none, min area 16 px, max area
+# 25%, the plugin's 2 px close, no dilation; Telea inpainting, radius 7.
+#
+# Practice sets only (defense_baseline_sweep.py --datasets inria_val100 person_val150) unless a
+# study's RULE.md says otherwise. First use: outputs/defense_research/finder_checks_v1/RULE.md.
+#
+# Environment: SAC_ROOT (SegmentAndComplete clone), SAC_FT_CHECKPOINT_PATH + SAC_FT_THRESHOLD (0.3),
+# SELFAT_V2_CHECKPOINT_PATH + SELFAT_V2_THRESHOLD (0.7).
+defenses:
+  - none
+  - sac_ft_n0
+  - selfat_v2_n0
+
+defense_params:
+  sac_ft_n0: &finder
+    plugin: learned_patch_recover
+    arch: sac_unet
+    checkpoint_path: ${SAC_FT_CHECKPOINT_PATH}
+    sac_root: ${SAC_ROOT}
+    threshold: ${SAC_FT_THRESHOLD}
+    min_area_px: 16
+    max_area_frac: 0.25
+    complete: "none"
+    dilate_px: 0
+    inpaint_radius: 7
+    inpaint_method: telea
+  selfat_v2_n0:
+    <<: *finder
+    checkpoint_path: ${SELFAT_V2_CHECKPOINT_PATH}
+    threshold: ${SELFAT_V2_THRESHOLD}

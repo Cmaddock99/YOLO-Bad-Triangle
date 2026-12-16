@@ -20,7 +20,6 @@ from lab.config.contracts import (
 )
 from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
 
-
 LOGGER = logging.getLogger(__name__)
 
 
@@ -70,6 +69,9 @@ class DeepFoolAttack(FGSMAttack):
                 others = class_logits[..., other_idx].mean()
                 return target - (self.objective.preserve_weight * others)
 
+        anchor_conf = self._anchor_confidence(tensors)
+        if anchor_conf is not None:
+            return self._topk_mean(anchor_conf)
         for t in tensors:
             if t.ndim == 3:
                 _, c, n = t.shape
@@ -115,13 +117,12 @@ class DeepFoolAttack(FGSMAttack):
         for step in range(self.steps):
             x_hat = torch.clamp(x0 + r_total, 0.0, 1.0).detach().requires_grad_(True)
             torch_model.zero_grad(set_to_none=True)
-            with torch.inference_mode(False):
-                with torch.enable_grad():
-                    outputs = torch_model(x_hat)
-                    f_val = self._detection_confidence(outputs)
-                    if f_val is None:
-                        break
-                    f_val.backward()
+            with torch.inference_mode(False), torch.enable_grad():
+                outputs = torch_model(x_hat)
+                f_val = self._detection_confidence(outputs)
+                if f_val is None:
+                    break
+                f_val.backward()
 
             if x_hat.grad is None:
                 break
@@ -193,9 +194,11 @@ class DeepFoolAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(
