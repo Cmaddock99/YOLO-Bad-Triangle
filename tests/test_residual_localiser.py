@@ -137,7 +137,10 @@ def test_best_window_vectorised_is_exact_on_random_maps() -> None:
     for seed in range(6):
         R = _random_map(10 + seed, squares=[(16 * seed, 40 * seed, 64 + 20 * seed, 0.3)])
         for side in (32, 64, 90, 128, 157, 202):
-            assert rl.best_window(R, side) == rl.best_window_reference(R, side)
+            got, want = rl.best_window(R, side), rl.best_window_reference(R, side)
+            # same window; the score may differ in the last float32 digits across CPUs
+            assert got[:2] == want[:2]
+            assert got[2] == pytest.approx(want[2], rel=1e-6)
 
 
 def _t13_two_patch(R: np.ndarray, sides: list[int], null: dict, best_window) -> list[tuple]:
