@@ -130,7 +130,11 @@ def test_best_window_matches_his_and_the_vectorised_version_matches_the_referenc
         for side in rl.T13_SIDES:
             his = ns["best_window"](R, side, False)
             assert rl.best_window_reference(R, side) == his
-            assert rl.best_window(R, side) == his
+            got = rl.best_window(R, side)
+            # same window; the score may differ in the last float32 digits (numpy 1.x vs 2.x
+            # integral-image sums), as in the random-map test below
+            assert got[:2] == his[:2]
+            assert got[2] == pytest.approx(his[2], rel=1e-6)
 
 
 def test_best_window_vectorised_is_exact_on_random_maps() -> None:

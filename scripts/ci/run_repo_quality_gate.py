@@ -11,6 +11,7 @@ When ``--python-bin`` is omitted, subprocesses prefer the repository virtualenv
 interpreter and fall back to the current interpreter only when no repo venv
 exists.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -82,27 +83,23 @@ def _build_lane_commands(python_bin: str, lane: str) -> list[list[str]]:
             [python_bin, "-m", "coverage", "report", "-m"],
             [python_bin, "scripts/ci/run_vulture.py"],
             [
-                python_bin, "-m", "radon", "cc",
+                python_bin,
+                "-m",
+                "radon",
+                "cc",
                 "scripts/automation/auto_cycle.py",
-                "-s", "-a",
+                "-s",
+                "-a",
             ],
-            [
-                python_bin, "-m", "radon", "mi",
-                "scripts/automation/auto_cycle.py",
-            ],
-            # torch.load was addressed by the torch upgrade. Keep only these two
-            # temporary PyTorch waivers because the repo does not use the affected
-            # APIs, the advisories are disputed/local-scope, and this audit was
-            # verified on Darwin arm64 with no CUDA.
             [
                 python_bin,
                 "-m",
-                "pip_audit",
-                "--ignore-vuln",
-                "CVE-2025-2953",
-                "--ignore-vuln",
-                "CVE-2025-3730",
+                "radon",
+                "mi",
+                "scripts/automation/auto_cycle.py",
             ],
+            # No waivers: torch 2.14.1 / torchvision 0.29.2 have no known advisories.
+            [python_bin, "-m", "pip_audit"],
         ]
     )
     return commands

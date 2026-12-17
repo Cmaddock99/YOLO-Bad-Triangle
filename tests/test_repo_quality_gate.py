@@ -12,7 +12,9 @@ from scripts.ci import run_repo_quality_gate
 
 
 class RepoQualityGateTest(unittest.TestCase):
-    def _completed(self, command: list[str], returncode: int = 0) -> subprocess.CompletedProcess[None]:
+    def _completed(
+        self, command: list[str], returncode: int = 0
+    ) -> subprocess.CompletedProcess[None]:
         return subprocess.CompletedProcess(command, returncode)
 
     def test_ensure_ci_demo_input_writes_expected_fixture_idempotently(self) -> None:
@@ -48,10 +50,14 @@ class RepoQualityGateTest(unittest.TestCase):
                 with patch.dict(os.environ, {}, clear=True):
                     with (
                         patch.object(run_repo_quality_gate.sys, "executable", "python-sys"),
-                        patch("scripts.ci.run_repo_quality_gate._ensure_ci_demo_input") as ensure_demo_mock,
+                        patch(
+                            "scripts.ci.run_repo_quality_gate._ensure_ci_demo_input"
+                        ) as ensure_demo_mock,
                         patch("scripts.ci.run_repo_quality_gate.subprocess.run") as run_mock,
                     ):
-                        run_mock.side_effect = [self._completed(command) for command in expected_commands]
+                        run_mock.side_effect = [
+                            self._completed(command) for command in expected_commands
+                        ]
 
                         result = run_repo_quality_gate.main(["--lane", "fast"])
 
@@ -84,10 +90,14 @@ class RepoQualityGateTest(unittest.TestCase):
                 with patch.dict(os.environ, {}, clear=True):
                     with (
                         patch.object(run_repo_quality_gate.sys, "executable", "python-sys"),
-                        patch("scripts.ci.run_repo_quality_gate._ensure_ci_demo_input") as ensure_demo_mock,
+                        patch(
+                            "scripts.ci.run_repo_quality_gate._ensure_ci_demo_input"
+                        ) as ensure_demo_mock,
                         patch("scripts.ci.run_repo_quality_gate.subprocess.run") as run_mock,
                     ):
-                        run_mock.side_effect = [self._completed(command) for command in expected_commands]
+                        run_mock.side_effect = [
+                            self._completed(command) for command in expected_commands
+                        ]
 
                         result = run_repo_quality_gate.main(["--lane", "fast"])
 
@@ -123,12 +133,18 @@ class RepoQualityGateTest(unittest.TestCase):
                 with patch.dict(os.environ, {}, clear=True):
                     with (
                         patch.object(run_repo_quality_gate.sys, "executable", "python-sys"),
-                        patch("scripts.ci.run_repo_quality_gate._ensure_ci_demo_input") as ensure_demo_mock,
+                        patch(
+                            "scripts.ci.run_repo_quality_gate._ensure_ci_demo_input"
+                        ) as ensure_demo_mock,
                         patch("scripts.ci.run_repo_quality_gate.subprocess.run") as run_mock,
                     ):
-                        run_mock.side_effect = [self._completed(command) for command in expected_commands]
+                        run_mock.side_effect = [
+                            self._completed(command) for command in expected_commands
+                        ]
 
-                        result = run_repo_quality_gate.main(["--lane", "fast", "--python-bin", "python-custom"])
+                        result = run_repo_quality_gate.main(
+                            ["--lane", "fast", "--python-bin", "python-custom"]
+                        )
 
         self.assertEqual(result, 0)
         ensure_demo_mock.assert_not_called()
@@ -163,7 +179,9 @@ class RepoQualityGateTest(unittest.TestCase):
             ):
                 run_mock.side_effect = [self._completed(command) for command in expected_commands]
 
-                result = run_repo_quality_gate.main(["--lane", "fast", "--python-bin", "python-fast"])
+                result = run_repo_quality_gate.main(
+                    ["--lane", "fast", "--python-bin", "python-fast"]
+                )
 
         self.assertEqual(result, 0)
         ensure_demo_mock.assert_not_called()
@@ -232,7 +250,9 @@ class RepoQualityGateTest(unittest.TestCase):
             ):
                 run_mock.side_effect = [self._completed(command) for command in expected_commands]
 
-                result = run_repo_quality_gate.main(["--lane", "ci", "--python-bin", "python-custom"])
+                result = run_repo_quality_gate.main(
+                    ["--lane", "ci", "--python-bin", "python-custom"]
+                )
 
         self.assertEqual(result, 0)
         ensure_demo_mock.assert_called_once_with(run_repo_quality_gate.REPO_ROOT)
@@ -297,15 +317,7 @@ class RepoQualityGateTest(unittest.TestCase):
             ["python-custom", "scripts/ci/run_vulture.py"],
             ["python-custom", "-m", "radon", "cc", "scripts/automation/auto_cycle.py", "-s", "-a"],
             ["python-custom", "-m", "radon", "mi", "scripts/automation/auto_cycle.py"],
-            [
-                "python-custom",
-                "-m",
-                "pip_audit",
-                "--ignore-vuln",
-                "CVE-2025-2953",
-                "--ignore-vuln",
-                "CVE-2025-3730",
-            ],
+            ["python-custom", "-m", "pip_audit"],
         ]
 
         with patch.dict(os.environ, {}, clear=True):
@@ -348,7 +360,9 @@ class RepoQualityGateTest(unittest.TestCase):
                     self._completed(command_two, returncode=7),
                 ]
 
-                result = run_repo_quality_gate.main(["--lane", "fast", "--python-bin", "python-fast"])
+                result = run_repo_quality_gate.main(
+                    ["--lane", "fast", "--python-bin", "python-fast"]
+                )
 
         self.assertEqual(result, 7)
         ensure_demo_mock.assert_not_called()

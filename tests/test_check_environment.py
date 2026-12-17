@@ -52,7 +52,7 @@ class CheckEnvironmentTest(unittest.TestCase):
             return subprocess.CompletedProcess(
                 args=["python", "-c", "probe"],
                 returncode=0,
-                stdout="2.6.0\n0.21.0\n",
+                stdout="2.14.1\n0.29.2\n",
                 stderr="",
             )
 
@@ -61,7 +61,7 @@ class CheckEnvironmentTest(unittest.TestCase):
             runner=runner,
         )
         self.assertTrue(result.ok)
-        self.assertIn("torch=2.6.0", result.detail or "")
+        self.assertIn("torch=2.14.1", result.detail or "")
 
     def test_torch_runtime_health_fails_when_probe_exits_nonzero(self) -> None:
         def runner(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -119,20 +119,26 @@ class CheckEnvironmentTest(unittest.TestCase):
             self.assertTrue(result.ok)
 
     def test_dpc_checkpoint_optional_passes_when_not_required(self) -> None:
-        with patch.dict("os.environ", {}, clear=True), patch.object(
-            check_environment,
-            "DEFAULT_DPC_CHECKPOINT_CANDIDATES",
-            ("missing_checkpoint_a.pt", "missing_checkpoint_b.pt"),
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch.object(
+                check_environment,
+                "DEFAULT_DPC_CHECKPOINT_CANDIDATES",
+                ("missing_checkpoint_a.pt", "missing_checkpoint_b.pt"),
+            ),
         ):
             result = check_environment.check_dpc_checkpoint(None, require=False)
         self.assertTrue(result.ok)
         self.assertIn("optional", result.label.lower())
 
     def test_dpc_checkpoint_required_fails_when_missing(self) -> None:
-        with patch.dict("os.environ", {}, clear=True), patch.object(
-            check_environment,
-            "DEFAULT_DPC_CHECKPOINT_CANDIDATES",
-            ("missing_checkpoint_a.pt", "missing_checkpoint_b.pt"),
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch.object(
+                check_environment,
+                "DEFAULT_DPC_CHECKPOINT_CANDIDATES",
+                ("missing_checkpoint_a.pt", "missing_checkpoint_b.pt"),
+            ),
         ):
             result = check_environment.check_dpc_checkpoint(None, require=True)
         self.assertFalse(result.ok)
@@ -142,7 +148,9 @@ class CheckEnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             checkpoint = Path(tmp) / "dpc_unet_adversarial_finetuned.pt"
             checkpoint.write_bytes(b"stub")
-            with patch.dict("os.environ", {"DPC_UNET_CHECKPOINT_PATH": str(checkpoint)}, clear=True):
+            with patch.dict(
+                "os.environ", {"DPC_UNET_CHECKPOINT_PATH": str(checkpoint)}, clear=True
+            ):
                 result = check_environment.check_dpc_checkpoint(None, require=True)
         self.assertTrue(result.ok)
         self.assertIn(str(checkpoint), result.detail or "")

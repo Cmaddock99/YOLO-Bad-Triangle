@@ -9,6 +9,7 @@ starting sweeps or closed-loop cycles.
 Usage:
     PYTHONPATH=src ./.venv/bin/python scripts/check_environment.py
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,8 +24,8 @@ from typing import Any
 SUPPORTED_LOCAL_PYTHONS = ((3, 11), (3, 13))
 DEFAULT_LOCAL_PYTHON = (3, 11)
 EXPECTED_ULTRALYTICS_VERSION = "8.4.23"
-EXPECTED_TORCH_VERSION = "2.6.0"
-EXPECTED_TORCHVISION_VERSION = "0.21.0"
+EXPECTED_TORCH_VERSION = "2.14.1"
+EXPECTED_TORCHVISION_VERSION = "0.29.2"
 TORCH_RUNTIME_TIMEOUT_SECONDS = 30
 DEFAULT_DATASET_PATH = "coco/val2017_subset500/images"
 DEFAULT_MODEL_CANDIDATES = ("yolo26n.pt", "yolo11n.pt", "yolo11s.pt", "yolov8n.pt")
@@ -75,8 +76,8 @@ def parse_args() -> argparse.Namespace:
 
 def _supported_runtime_instruction() -> str:
     return (
-        "Use Python 3.11.x or 3.13.x with ultralytics==8.4.23, torch==2.6.0, "
-        "and torchvision==0.21.0. Prefer Python 3.11.x as the default local "
+        "Use Python 3.11.x or 3.13.x with ultralytics==8.4.23, torch==2.14.1, "
+        "and torchvision==0.29.2. Prefer Python 3.11.x as the default local "
         "runtime: rebuild `.venv` with `python3.11 -m venv .venv` (or "
         "`python3.13 -m venv .venv` when needed), then reinstall requirements."
     )
@@ -143,11 +144,7 @@ def run_torch_runtime_probe(
         [
             probe_executable,
             "-c",
-            (
-                "import torch, torchvision; "
-                "print(torch.__version__); "
-                "print(torchvision.__version__)"
-            ),
+            ("import torch, torchvision; print(torch.__version__); print(torchvision.__version__)"),
         ],
         capture_output=True,
         text=True,
@@ -319,7 +316,9 @@ def check_dpc_checkpoint(
             detail="Set DPC_UNET_CHECKPOINT_PATH if you plan to run c_dog or c_dog_ensemble.",
         )
 
-    checked_target = checkpoint_path or env_candidate or ", ".join(DEFAULT_DPC_CHECKPOINT_CANDIDATES)
+    checked_target = (
+        checkpoint_path or env_candidate or ", ".join(DEFAULT_DPC_CHECKPOINT_CANDIDATES)
+    )
     return CheckResult(
         "DPC-UNet checkpoint missing",
         False,
