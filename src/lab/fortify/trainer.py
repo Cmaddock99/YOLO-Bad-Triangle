@@ -9,6 +9,10 @@ shows up on a synced drive during a Colab run). A resumed run also puts YOLO26's
 where an uninterrupted run would be (``sync_loss_schedule``; ultralytics 8.4.23 restarts it).
 ``loss_schedule="final"`` instead holds that loss at its end-of-schedule weights from the first step
 (``hold_loss_schedule``): a fine-tune of a finished model continues where its training ended.
+``distill_feat`` / ``distill_logit`` (both 0 = off, the default) add clean-teacher distillation
+(``lab.fortify.distill``): a frozen copy of ``distill_teacher`` sees each batch before the adversary
+touches it, and the student's detection loss gets the distillation terms added (``kd_*`` lines in
+``fortify_log.jsonl``). With both at 0 nothing is built or patched, so the run is unchanged.
 """
 
 from __future__ import annotations
@@ -24,7 +28,8 @@ from ultralytics.utils import DEFAULT_CFG
 from ultralytics.utils.torch_utils import unwrap_model
 
 from lab.fortify.adversary import NoAdversary
-from lab.fortify.head_logits import HeadLogits
+from lab.fortify.distill import Distiller, load_teacher
+from lab.fortify.head_logits import HeadLogits, detect_head
 from lab.fortify.patches import PERSON
 
 
@@ -94,6 +99,10 @@ class FortifyTrainer(DetectionTrainer):
         adversary: Any = None,
         log_every: int = 20,
         loss_schedule: str = "default",
+        distill_teacher: str | None = None,
+        distill_feat: float = 0.0,
+        distill_logit: float = 0.0,
+        distill_bn: str = "batch",
     ) -> None:
         if loss_schedule not in LOSS_SCHEDULES:
             raise ValueError(
@@ -105,6 +114,20 @@ class FortifyTrainer(DetectionTrainer):
         self.loss_schedule = loss_schedule
         self.adv_step = 0
         self._adv_seconds = 0.0
+        if distill_feat < 0 or distill_logit < 0:
+            raise ValueError("distillation weights must be >= 0")
+        self.distill_feat = float(distill_feat)
+        self.distill_logit = float(distill_logit)
+        self.distill_teacher = distill_teacher
+        self.distill_bn = distill_bn
+        if self.distilling and not distill_teacher:
+            raise ValueError("distillation needs distill_teacher (a weights file)")
+        self.distiller: Distiller | None = None
+        self.kd_step = 0
+
+    @property
+    def distilling(self) -> bool:
+        return self.distill_feat > 0 or self.distill_logit > 0
 
     def _log(self, record: dict[str, Any]) -> None:
         path = Path(self.save_dir) / "fortify_log.jsonl"
@@ -114,6 +137,8 @@ class FortifyTrainer(DetectionTrainer):
 
     def preprocess_batch(self, batch: dict[str, Any]) -> dict[str, Any]:
         batch = super().preprocess_batch(batch)
+        if self.distiller is not None:
+            self.distiller.set_clean(batch["img"])  # before the adversary touches the batch
         if isinstance(self.adversary, NoAdversary):
             return batch
         images = batch["img"]
@@ -157,6 +182,68 @@ class FortifyTrainer(DetectionTrainer):
         if self.loss_schedule == "final":
             weight = hold_loss_schedule(unwrap_model(self.model))
             self._log({"loss_schedule": "final", "one2many_weight": weight})
+        if self.distilling:
+            self._install_distillation()
+
+    def _install_distillation(self) -> None:
+        """Build the frozen teacher and route the student's loss through the distillation terms.
+
+        Runs after ultralytics has built the EMA copy, and replaces ``loss`` on the training model
+        instance only: the EMA model (the one ultralytics saves and validates) keeps the stock method,
+        so checkpoints stay plain ultralytics files."""
+        assert self.distill_teacher is not None
+        self.distiller = Distiller(
+            load_teacher(self.distill_teacher, self.device),
+            self.distill_feat,
+            self.distill_logit,
+            bn=self.distill_bn,
+        )
+        model: Any = unwrap_model(self.model)  # type: ignore[arg-type]
+        head = detect_head(model)
+        stock_loss = type(model).loss.__get__(model)
+        trainer = self
+
+        def loss(batch: dict[str, Any], preds: Any = None) -> tuple[torch.Tensor, torch.Tensor]:
+            if preds is not None:
+                raise RuntimeError("distillation needs the live forward pass (compile=False)")
+            grabbed: dict[str, list[torch.Tensor]] = {}
+
+            def grab(module: Any, inputs: tuple) -> None:
+                grabbed["feats"] = list(inputs[0])
+
+            handle = head.register_forward_pre_hook(grab)
+            try:
+                preds = model.forward(batch["img"])
+            finally:
+                handle.remove()
+            det, items = stock_loss(batch, preds)
+            assert trainer.distiller is not None
+            extra, stats = trainer.distiller.extra_loss(grabbed["feats"], head)
+            trainer.kd_step += 1
+            if trainer.kd_step % trainer.log_every == 0 or trainer.kd_step == 1:
+                trainer._log(
+                    {
+                        "kd_step": trainer.kd_step,
+                        "epoch": int(getattr(trainer, "epoch", 0)),
+                        "det_loss": round(
+                            float(det.detach().sum()) / int(batch["img"].shape[0]), 6
+                        ),
+                        **stats,
+                    }
+                )
+            return det.sum() + extra * int(batch["img"].shape[0]), items
+
+        model.loss = loss
+        self._log(
+            {
+                "distill": {
+                    "teacher": str(self.distill_teacher),
+                    "feat": self.distill_feat,
+                    "logit": self.distill_logit,
+                    "bn": self.distill_bn,
+                }
+            }
+        )
 
     def save_model(self) -> None:
         super().save_model()

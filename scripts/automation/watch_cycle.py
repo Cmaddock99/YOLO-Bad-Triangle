@@ -2,18 +2,19 @@
 """Live terminal watcher for auto_cycle.py progress.
 
 Run on the NUC via SSH:
-    ssh -t lurch@10.0.0.113 'cd /home/lurch/YOLO-Bad-Triangle && \
+    ssh -t user@lab-box 'cd ~/YOLO-Bad-Triangle && \
         .venv/bin/python scripts/watch_cycle.py'
 
 Or attach it to tmux:
-    ssh -t lurch@10.0.0.113 'tmux new-session -A -s cycle-status \
-        "cd /home/lurch/YOLO-Bad-Triangle && .venv/bin/python scripts/watch_cycle.py"'
+    ssh -t user@lab-box 'tmux new-session -A -s cycle-status \
+        "cd ~/YOLO-Bad-Triangle && .venv/bin/python scripts/watch_cycle.py"'
 
 Or locally if outputs/ is mounted:
     PYTHONPATH=src ./.venv/bin/python scripts/watch_cycle.py [--outputs-root /path/to/outputs]
 
 Press Ctrl-C to exit.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -342,7 +343,7 @@ def _live_status_text(process: dict | None, progress: dict | None, log_file: pat
                 ("Loop PID", process["pid"]),
                 ("State", "Idle between runs"),
                 ("Elapsed", process["elapsed"]),
-                ("CPU", f'{process["cpu"]}%'),
+                ("CPU", f"{process['cpu']}%"),
             ]
         )
     else:
@@ -350,16 +351,19 @@ def _live_status_text(process: dict | None, progress: dict | None, log_file: pat
             [
                 ("Worker PID", process["pid"]),
                 ("Run", process.get("run_name") or "unknown"),
-                ("Stage", f'{process.get("attack") or "?"} -> {process.get("defense") or "?"}'),
+                ("Stage", f"{process.get('attack') or '?'} -> {process.get('defense') or '?'}"),
                 ("Elapsed", process["elapsed"]),
-                ("CPU / MEM", f'{process["cpu"]}% / {process["mem"]}%'),
+                ("CPU / MEM", f"{process['cpu']}% / {process['mem']}%"),
             ]
         )
         if progress and progress.get("run_name") == process.get("run_name"):
             rows.append(
-                ("Progress", f'{progress["done"]}/{progress["total"]} at {progress["secs_per_image"]:.1f}s/img')
+                (
+                    "Progress",
+                    f"{progress['done']}/{progress['total']} at {progress['secs_per_image']:.1f}s/img",
+                )
             )
-            rows.append(("ETA", f'~{progress["remaining"]} remaining'))
+            rows.append(("ETA", f"~{progress['remaining']} remaining"))
 
     try:
         updated = datetime.datetime.fromtimestamp(log_file.stat().st_mtime).strftime("%H:%M:%S")
@@ -378,14 +382,16 @@ def _thermals_text(thermals: list[dict]) -> str:
     for entry in thermals[:5]:
         rows.append(
             [
-                f'{entry["chip"]}/{entry["label"]}',
-                f'{entry["temp_c"]:.1f}C',
+                f"{entry['chip']}/{entry['label']}",
+                f"{entry['temp_c']:.1f}C",
             ]
         )
     return _format_table(["Sensor", "Temp"], rows)
 
 
-def _validate_table(run_names: list[str], runs_root: pathlib.Path, progress: dict | None, process: dict | None) -> str:
+def _validate_table(
+    run_names: list[str], runs_root: pathlib.Path, progress: dict | None, process: dict | None
+) -> str:
     rows: list[list[str]] = []
     baseline_map50: float | None = None
     pending_secs = 0
@@ -416,12 +422,15 @@ def _validate_table(run_names: list[str], runs_root: pathlib.Path, progress: dic
         if run_name == live_run:
             if progress and progress.get("run_name") == run_name:
                 pending_secs += _parse_duration_seconds(progress["remaining"]) or 0
-                rows.append([run_name, "running", "...", f'{progress["done"]}/{progress["total"]}'])
+                rows.append([run_name, "running", "...", f"{progress['done']}/{progress['total']}"])
             elif pj.exists():
                 n_done = _count_lines(pj)
                 rows.append([run_name, "running", "...", f"{n_done}/{cap}"])
             else:
-                secs = int(SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE) * cap)
+                secs = int(
+                    SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE)
+                    * cap
+                )
                 pending_secs += secs
                 rows.append([run_name, "starting", "...", f"0/{cap}"])
             continue
@@ -430,10 +439,15 @@ def _validate_table(run_names: list[str], runs_root: pathlib.Path, progress: dic
             n_done = _count_lines(pj)
             rows.append([run_name, "running", "...", f"{n_done}/{cap}"])
             remaining = max(0, cap - n_done)
-            pending_secs += int(remaining * SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE))
+            pending_secs += int(
+                remaining
+                * SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE)
+            )
             continue
 
-        pending_secs += int(cap * SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE))
+        pending_secs += int(
+            cap * SECS_PER_IMAGE.get(_attack_from_name(run_name) or "", DEFAULT_SECS_PER_IMAGE)
+        )
         rows.append([run_name, "pending", "-", f"0/{cap}"])
 
     table = _format_table(["Run", "Status", "mAP50", "Imgs"], rows)
@@ -473,10 +487,10 @@ def build_display(outputs: pathlib.Path) -> str:
         "Phases: "
         + "  ".join(
             [
-                f'{_phase_icon(state.get("phase1_complete", False), phase, 1)} characterize',
-                f'{_phase_icon(state.get("phase2_complete", False), phase, 2)} matrix',
-                f'{_phase_icon(state.get("phase3_complete", False), phase, 3)} tune',
-                f'{_phase_icon(state.get("phase4_complete", False), phase, 4)} validate',
+                f"{_phase_icon(state.get('phase1_complete', False), phase, 1)} characterize",
+                f"{_phase_icon(state.get('phase2_complete', False), phase, 2)} matrix",
+                f"{_phase_icon(state.get('phase3_complete', False), phase, 3)} tune",
+                f"{_phase_icon(state.get('phase4_complete', False), phase, 4)} validate",
             ]
         ),
     ]
@@ -506,13 +520,17 @@ def build_display(outputs: pathlib.Path) -> str:
             sections.append(_rule("Phase 4 Validation", "-"))
             sections.append(_validate_table(validate_names, runs_root, progress, process))
         elif other_dirs:
-            phase_label = {1: "Phase 1 Characterize", 2: "Phase 2 Matrix", 3: "Phase 3 Tune"}.get(phase, f"Phase {phase}")
+            phase_label = {1: "Phase 1 Characterize", 2: "Phase 2 Matrix", 3: "Phase 3 Tune"}.get(
+                phase, f"Phase {phase}"
+            )
             sections.append(_rule(phase_label, "-"))
             sections.append(_run_table(other_dirs))
 
     if state.get("complete"):
         sections.append(_rule("Cycle Complete", "-"))
-        sections.append("Cycle complete; auto_cycle should roll to the next cycle on its next loop.")
+        sections.append(
+            "Cycle complete; auto_cycle should roll to the next cycle on its next loop."
+        )
 
     return "\n\n".join(sections)
 

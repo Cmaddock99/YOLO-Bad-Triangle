@@ -13,8 +13,15 @@ sys.path.insert(0, str(REPO_ROOT))
 from unittest.mock import MagicMock
 
 for _mod in (
-    "rich", "rich.box", "rich.columns", "rich.console", "rich.live",
-    "rich.panel", "rich.table", "rich.text", "rich.theme",
+    "rich",
+    "rich.box",
+    "rich.columns",
+    "rich.console",
+    "rich.live",
+    "rich.panel",
+    "rich.table",
+    "rich.text",
+    "rich.theme",
 ):
     if _mod not in sys.modules:
         _m = types.ModuleType(_mod)
@@ -22,8 +29,19 @@ for _mod in (
         _m.__getattr__ = lambda name, _m=_m: MagicMock()  # type: ignore[attr-defined]
         sys.modules[_mod] = _m
         # Patch common rich names that are imported directly
-        for _name in ("Console", "Group", "Live", "Panel", "Table", "Text",
-                       "Theme", "Columns", "box", "SIMPLE", "ROUNDED"):
+        for _name in (
+            "Console",
+            "Group",
+            "Live",
+            "Panel",
+            "Table",
+            "Text",
+            "Theme",
+            "Columns",
+            "box",
+            "SIMPLE",
+            "ROUNDED",
+        ):
             setattr(_m, _name, MagicMock)
 
 from scripts import watch_cycle
@@ -68,10 +86,10 @@ class WatchCycleTest(unittest.TestCase):
         self.assertAlmostEqual(progress["secs_per_image"], 43.95)
 
     def test_parse_process_snapshot_prefers_worker_over_loop(self) -> None:
-        repo_root = Path("/home/lurch/YOLO-Bad-Triangle")
+        repo_root = Path("/home/user/YOLO-Bad-Triangle")
         ps_output = """
 563684 01:00  0.1  0.2 ./.venv/bin/python scripts/auto_cycle.py --loop
-704341 37:03 199.0  7.9 /home/lurch/YOLO-Bad-Triangle/.venv/bin/python /home/lurch/YOLO-Bad-Triangle/src/lab/runners/run_experiment.py --config configs/default.yaml --set attack.name=deepfool --set defense.name=none --set runner.run_name=validate_atk_deepfool
+704341 37:03 199.0  7.9 /home/user/YOLO-Bad-Triangle/.venv/bin/python /home/user/YOLO-Bad-Triangle/src/lab/runners/run_experiment.py --config configs/default.yaml --set attack.name=deepfool --set defense.name=none --set runner.run_name=validate_atk_deepfool
 """
 
         process = watch_cycle._parse_process_snapshot(ps_output, repo_root)
@@ -84,7 +102,7 @@ class WatchCycleTest(unittest.TestCase):
         self.assertEqual(process["defense"], "none")
 
     def test_parse_process_snapshot_accepts_idle_auto_cycle_without_repo_path(self) -> None:
-        repo_root = Path("/home/lurch/YOLO-Bad-Triangle")
+        repo_root = Path("/home/user/YOLO-Bad-Triangle")
         ps_output = "563684 01:00  0.1  0.2 ./.venv/bin/python scripts/auto_cycle.py --loop\n"
 
         process = watch_cycle._parse_process_snapshot(ps_output, repo_root)

@@ -12,6 +12,9 @@ nobody under them and no label, so the model can't learn that a patch alone mean
 ``--loss-schedule final`` holds YOLO26's end-to-end loss at its end-of-schedule weights from the first
 step instead of restarting ultralytics' schedule (with ``--warmup-epochs 0``: a fine-tune that
 continues where the finished model's training ended).
+``--distill-feat W`` / ``--distill-logit W`` (both 0 = off, the default) add clean-teacher distillation
+(lab.fortify.distill): a frozen copy of ``--distill-teacher`` (default: ``--model``) sees each batch
+before the adversary does, and the student is pulled toward its neck features / class probabilities.
 The run folder gets ultralytics' usual files (weights/last.pt, results.csv, args.yaml), plus
 ``fortify_args.json`` (every setting of this script, the versions, the git commit),
 ``fortify_log.jsonl`` (the adversary's numbers) and weights/adversary_last.pt. ``--resume`` continues
@@ -97,9 +100,41 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=64,
         help="ultralytics nominal batch size (optimizer step every nbs/batch batches)",
     )
+    p.add_argument(
+        "--distill-feat",
+        type=float,
+        default=0.0,
+        help="weight of the clean-teacher feature loss (Detect-head inputs); 0 = off",
+    )
+    p.add_argument(
+        "--distill-logit",
+        type=float,
+        default=0.0,
+        help="weight of the clean-teacher class-probability loss (stock branch); 0 = off",
+    )
+    p.add_argument(
+        "--distill-teacher", default=None, help="teacher weights (default: --model); never trained"
+    )
+    p.add_argument(
+        "--distill-bn",
+        choices=["batch", "running"],
+        default="batch",
+        help="teacher BatchNorm: batch = its clean batch's statistics like the training student "
+        "(running statistics untouched); running = eval mode",
+    )
     p.add_argument("--log-every", type=int, default=20)
     p.add_argument("--resume", action="store_true")
     return p.parse_args(argv)
+
+
+NEWER_SETTINGS = ("distill_feat", "distill_logit", "distill_teacher", "distill_bn")
+
+
+def with_newer_defaults(saved: dict) -> dict:
+    """A run's recorded settings, with settings added since it was recorded at their (off) defaults,
+    so ``--resume`` still matches a run recorded by an older version of this script."""
+    defaults = settings(parse_args(["--data", "x", "--out", "x", "--name", "x"]))
+    return {**{k: defaults[k] for k in NEWER_SETTINGS}, **saved}
 
 
 def build_adversary(args: argparse.Namespace):
@@ -181,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         if not last.is_file() or not record_path.is_file():
             print(f"nothing to resume in {run}", file=sys.stderr)
             return 2
-        saved = json.loads(record_path.read_text())["settings"]
+        saved = with_newer_defaults(json.loads(record_path.read_text())["settings"])
         if saved != settings(args):
             changed = sorted(
                 k for k in set(saved) | set(settings(args)) if saved.get(k) != settings(args).get(k)
@@ -223,6 +258,10 @@ def main(argv: list[str] | None = None) -> int:
         adversary=adversary,
         log_every=args.log_every,
         loss_schedule=args.loss_schedule,
+        distill_teacher=args.distill_teacher or args.model,
+        distill_feat=args.distill_feat,
+        distill_logit=args.distill_logit,
+        distill_bn=args.distill_bn,
     )
     trainer.train()
     return 0
