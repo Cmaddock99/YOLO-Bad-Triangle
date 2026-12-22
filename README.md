@@ -2,7 +2,7 @@
 
 **The question:** can an object detector be made robust against an attacker who keeps adapting? If not, how fast does each defense fall, and why?
 
-This is the lab for finding out. It attacks a detector, defends or hardens it, attacks it again with full knowledge of the defense, and scores each round by rules written down before the round starts. So far that means Ultralytics YOLO models, the person class, and digital adversarial patches: small squares pasted on a person that make a detector miss them.
+This is the lab for finding out. It attacks a detector, defends or hardens it, attacks it again with full knowledge of the defense, and scores each study by rules written down before it starts. Hardened models have had one such round so far; several rounds in a row are the next step. So far that means Ultralytics YOLO models, the person class, and digital adversarial patches: small squares pasted on a person that make a detector miss them.
 
 It began as a capstone project (spring 2026) and has been a personal research project since November 2026.
 
@@ -27,13 +27,16 @@ Scores are person AP50. **Damage** is how many AP50 points a patch takes away. *
 | **Simple defenses.** JPEG, bit depth, median filter, denoiser | Win back 0 to 2 points. |
 | **Learned defense.** A patch finder that erases what it marks | Undid 97% / 69% of the damage (INRIA / COCO) from that fixed patch. **Then a patch was trained through the defense, and its gain fell from 39.0 to 2.2 points on INRIA and from 17.4 to 1.5 on COCO.** Retraining the finder against such attacks kept only about a quarter of its protection. |
 | **Hardening.** YOLO26n fine-tuned against 64 patches that keep attacking it, then 40% of it blended into the stock weights (`b40`) | Final exam, 400 locked Open Images photos scored once: no cost on normal photos (+0.5 points, 95% range −0.2 to +1.2). **Protection left: 44% (39 to 49)** against the strongest patch, which was trained against `b40` itself. That is a partial defense: it blocks less than half. |
-| **Stronger hardening.** The same recipe with the stock model as a teacher, 80% blended (`w30_b80`) | Against a patch trained on it: **85% (80 to 91)** on INRIA test, **45% (37 to 52)** on COCO test. It costs 1.8 points on normal COCO test photos, more than the 1 point allowed. |
+| **Stronger hardening.** The same recipe with the stock model as a teacher, 80% blended (`w30_b80`) | Against the worst of 12 patches, 6 of them trained on it, with a patch on every labelled person (practice photos): **protection left 60% (55 to 66)** on INRIA and **46% (36 to 56)** on COCO. An earlier, easier test (one patch, patches only where the stock model finds people, test photos) gave 85% and 45%. It costs 1.8 points on normal COCO test photos, more than the 1 point allowed. |
 
 **What these numbers don't show.** Read them with the results.
 
 - **"Held against these attacks" is not "robust".** The attacks so far used one patch shared by everyone, few restarts, and a gradient-free check that turned out to be weak. A stronger attacker will probably do better.
 - **Size matters a lot.** The hardened models were trained and tested with patches 0.25 of a person's height. At 0.35, `b40` blocks only 17% (INRIA) and 33% (COCO) of the damage on practice photos.
-- **Stricter placement lowers the numbers.** With a patch on every labelled person, against the worst of 12 patches on practice photos, `b40` keeps 38% (INRIA) and 35% (COCO); `w30_b80` keeps 60% and 46%. All new results use this placement and aren't comparable with the table above.
+- **Stricter placement lowers the numbers.** With a patch on every labelled person, against the worst of 12 patches on practice photos, `b40` has 38% (INRIA) and 35% (COCO) protection left; `w30_b80` has 60% and 46%. All new results use this placement and aren't comparable with the older rows of the table above.
+- **Covering a person costs points by itself.** A plain grey square of the same size already takes `b40` down to 80% (INRIA) and 60% (COCO) protection left, so those are the most any defense of this kind could show.
+- **Re-training the patch helps the attacker more against the stronger model.** Against `b40` a re-trained patch does about 15% more damage than the original. Against `w30_b80` it does 75% to 98% more, though `w30_b80` still ends ahead.
+- **The INRIA and COCO test photos helped choose between models,** so they count as development data. Only the locked exam is a clean test.
 - **Digital patches only,** on one model family. Nothing in these studies was printed or filmed.
 - The hardened models were fine-tuned on photos from COCO val2017, so their scores can't be compared with papers that report on it.
 
@@ -46,7 +49,7 @@ Scores are person AP50. **Damage** is how many AP50 points a patch takes away. *
 - **Patch placement** ([`src/lab/placement/`](src/lab/placement/)): where a patch goes on a person, from labels or from what a detector finds.
 - **Defenses** as plugins: the learned patch finder, a training-free localiser, and blur/JPEG-style filters.
 - **Hardening** ([`src/lab/fortify/`](src/lab/fortify/), [`scripts/training/train_fortify.py`](scripts/training/train_fortify.py)): fine-tuning against a pool of patches that keep attacking, with an optional clean teacher and a range of patch sizes. Weight blending: [`scripts/analysis/blend_weights.py`](scripts/analysis/blend_weights.py).
-- **Gradients through a model's reported scores** ([`src/lab/models/gradients.py`](src/lab/models/gradients.py)): refuses to return anything without a usable gradient, so an attacker with a dead gradient can't make a model look strong.
+- **Gradients through a model's reported scores** ([`src/lab/models/gradients.py`](src/lab/models/gradients.py)): refuses model heads it doesn't know instead of returning numbers that only look like gradients. It can't catch every wrong gradient, so each attack is also measured against same-size random noise.
 - **Scoring** ([`scripts/analysis/`](scripts/analysis/)): grey-square and shuffled-pixel controls, paired bootstrap ranges, a check for patches that get mistaken for people.
 
 **Known issues**
