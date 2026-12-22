@@ -41,6 +41,7 @@ from lab.eval.framework_metrics import (
 from lab.eval.prediction_schema import PredictionRecord, validate_prediction_records
 from lab.eval.prediction_utils import write_predictions_jsonl
 from lab.models.framework_registry import build_model, list_available_models
+from lab.placement import label_file, read_people
 from lab.plugins import build_plugin_inventory
 from lab.runners.cli_utils import apply_override, as_mapping, load_yaml_mapping, sanitize_segment
 from lab.runners.run_intent import (
@@ -367,10 +368,14 @@ class UnifiedExperimentRunner:
             prediction_attack_meta: dict[str, Any] = {}
             if attack is not None:
                 attack_started = time.monotonic()
+                attack_kwargs: dict[str, Any] = {}
+                if getattr(attack, "needs_people", False):
+                    attack_kwargs["people"] = read_people(label_file(image_path), *image.shape[:2])
                 transformed, attack_meta = attack.apply(
                     image,
                     model=model,
                     seed=int(seed) + index,
+                    **attack_kwargs,
                 )
                 attack_elapsed += time.monotonic() - attack_started
                 run_attack_meta, prediction_attack_meta = _split_attack_metadata_payload(
@@ -432,6 +437,12 @@ class UnifiedExperimentRunner:
                     and meta.get("applied_patch_size") != base_patch_size
                 ),
             }
+        counted = [m for m in attack_prediction_metadata.values() if "people_total" in m]
+        if attack_metadata and counted:  # a lab.placement plugin placed the patches
+            attack_metadata.pop("images_with_patch_downscale", None)  # sizes are per person here
+            attack_metadata["people_total"] = sum(int(m["people_total"]) for m in counted)
+            attack_metadata["people_patched"] = sum(int(m["patched_persons"]) for m in counted)
+            attack_metadata["images_without_patch"] = sum(not m["placements"] for m in counted)
         return (
             prepared_paths,
             skipped_unreadable,

@@ -9,6 +9,8 @@
 ``--adversary none`` is the plain fine-tune (the control arm), same data and settings.
 ``--bg-frac F`` (off by default) also pastes background patches on a share F of the photos: patches with
 nobody under them and no label, so the model can't learn that a patch alone means a person.
+``--person-scale-range LO HI`` (off by default) hardens over a range of patch sizes: each patched photo
+draws its own size, log-uniform between LO and HI x person height, instead of ``--person-scale``.
 ``--loss-schedule final`` holds YOLO26's end-to-end loss at its end-of-schedule weights from the first
 step instead of restarting ultralytics' schedule (with ``--warmup-epochs 0``: a fine-tune that
 continues where the finished model's training ended).
@@ -73,6 +75,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--step-max", type=float, default=0.016)
     p.add_argument("--beta", type=float, default=0.25)
     p.add_argument("--person-scale", type=float, default=0.25)
+    p.add_argument(
+        "--person-scale-range",
+        type=float,
+        nargs=2,
+        metavar=("LO", "HI"),
+        default=None,
+        help="each patched photo draws its own patch size, log-uniform in [LO, HI] x person height; "
+        "replaces --person-scale (default: off, one size)",
+    )
     p.add_argument("--min-patch-px", type=int, default=16)
     p.add_argument("--margin", type=float, default=-1.5)
     p.add_argument("--patch-size", type=int, default=300)
@@ -124,10 +135,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--log-every", type=int, default=20)
     p.add_argument("--resume", action="store_true")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.person_scale_range is not None and args.person_scale != p.get_default("person_scale"):
+        p.error("give --person-scale or --person-scale-range, not both")
+    return args
 
 
-NEWER_SETTINGS = ("distill_feat", "distill_logit", "distill_teacher", "distill_bn")
+NEWER_SETTINGS = (
+    "distill_feat",
+    "distill_logit",
+    "distill_teacher",
+    "distill_bn",
+    "person_scale_range",
+)
 
 
 def with_newer_defaults(saved: dict) -> dict:
@@ -147,6 +167,7 @@ def build_adversary(args: argparse.Namespace):
         step_max=args.step_max,
         beta=args.beta,
         scale=args.person_scale,
+        scale_range=tuple(args.person_scale_range) if args.person_scale_range else None,
         min_px=args.min_patch_px,
         margin=args.margin,
         size=args.patch_size,

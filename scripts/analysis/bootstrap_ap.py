@@ -314,6 +314,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--n", type=int, default=2000, help="bootstrap resamples")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--tolerance", type=float, default=1e-6, help="max |recomputed - official|")
+    ap.add_argument(
+        "--fast",
+        action="store_true",
+        help="same draws and numbers, sorted once per run (lab.eval.fast_bootstrap; needs PYTHONPATH=src)",
+    )
     args = ap.parse_args(argv)
 
     names = [name for name, _ in args.run]
@@ -365,7 +370,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
 
     aligned = align(stats)
-    draws = paired_bootstrap(aligned, args.n, args.seed)
+    if args.fast:
+        from lab.eval.fast_bootstrap import PackedRun, paired_draws
+
+        packed = {name: PackedRun(images) for name, images in aligned.items()}
+        draws = paired_draws(packed, args.n, args.seed)
+    else:
+        draws = paired_bootstrap(aligned, args.n, args.seed)
     for name, values in draws.items():
         runs[name]["ci95"] = interval(values)
         runs[name]["se"] = float(values.std(ddof=1))
@@ -387,7 +398,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "n": args.n,
         "seed": args.seed,
         "images": len(next(iter(aligned.values()))),
-        "method": "paired percentile bootstrap over images; AP50 via ultralytics ap_per_class",
+        "method": "paired percentile bootstrap over images; AP50 via "
+        + ("lab.eval.fast_bootstrap" if args.fast else "ultralytics ap_per_class"),
         "versions": versions(),
         "runs": runs,
         "diffs": diffs,

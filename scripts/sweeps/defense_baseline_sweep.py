@@ -61,15 +61,40 @@ DATASETS = {
         "inria/val100/labels",
         100,
     ),
+    # The same 100 photos with the missing people labelled (608 instead of 189; checked by Colin 2026-12-21).
+    # For label-placed (protocol v2) runs; inria_val100 stays because older results used its labels.
+    "inria_val100_full": (
+        "inria/val100_full/images",
+        "configs/inria_val100_full.yaml",
+        "inria/val100_full/labels",
+        100,
+    ),
     "person_val150": (
         "coco/person_val150/images",
         "configs/coco_person_val150.yaml",
         "coco/person_val150/labels",
         150,
     ),
+    # Open Images practice set (roadmap 2026-12-18): 600 photos YOLO26 never trained on, big enough to resolve
+    # a 1-point clean-photo bar; built by scripts/make_openimages_person_set.py, disjoint from oi_exam400.
+    "oi_val600": (
+        "openimages/person_val600/images",
+        "configs/oi_val600.yaml",
+        "openimages/person_val600/labels",
+        600,
+    ),
+    # Fresh final-exam set (roadmap 1a, locked read-only): score it once per model, at that model's final exam,
+    # never to choose anything. Opt-in only; never a default.
+    "oi_exam400": (
+        "openimages/person_exam400/images",
+        "configs/oi_exam400.yaml",
+        "openimages/person_exam400/labels",
+        400,
+    ),
 }
 TEST_SETS = ["inria288", "person282"]
-PRACTICE_SETS = ["inria_val100", "person_val150"]
+PRACTICE_SETS = ["inria_val100", "inria_val100_full", "person_val150", "oi_val600"]
+EXAM_SETS = ["oi_exam400"]
 DEFAULT_VARS = {"DPC_UNET_CHECKPOINT_PATH": "dpc_unet_adversarial_finetuned.pt"}
 # run_unified's --set parser (lab.runners.cli_utils.parse_scalar) turns the words none / null / true
 # / false into None / True / False, and run-one drops None-valued defense params, so a row setting

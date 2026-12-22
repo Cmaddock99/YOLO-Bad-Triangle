@@ -7,7 +7,8 @@ with ``perturb(images, targets, logits_fn) -> (images, stats)``, ``state_dict()`
 ``load_state_dict()``. The first is ``PatchPoolAdversary`` (Meta Adversarial Training, Metzen et al.
 2021): a pool of universal patches that keeps training against the model, pasted on every person's
 torso the way the lab's ``pretrained_patch`` attack (``all_persons_torso``) pastes them; optional
-background patches (``bg_frac``) put the same patches where nobody is, with no label.
+background patches (``bg_frac``) put the same patches where nobody is, with no label, and an optional
+size range (``scale_range``) gives every patched photo its own patch size.
 ``NoAdversary`` is the plain fine-tune (the control).
 """
 

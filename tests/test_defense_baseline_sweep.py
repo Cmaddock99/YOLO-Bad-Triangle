@@ -147,8 +147,15 @@ def test_practice_sets_are_opt_in_and_use_their_own_folder_config_and_count(
     )
     assert a.datasets == ["person_val150", "inria_val100"]
     assert set(m.TEST_SETS).isdisjoint(m.PRACTICE_SETS)
-    assert set(m.TEST_SETS) | set(m.PRACTICE_SETS) == set(m.DATASETS)
-    for ds, folder in (("inria_val100", "inria/val100"), ("person_val150", "coco/person_val150")):
+    assert set(m.EXAM_SETS).isdisjoint(set(m.TEST_SETS) | set(m.PRACTICE_SETS))
+    assert set(m.TEST_SETS) | set(m.PRACTICE_SETS) | set(m.EXAM_SETS) == set(m.DATASETS)
+    for ds, folder in (
+        ("inria_val100", "inria/val100"),
+        ("inria_val100_full", "inria/val100_full"),
+        ("person_val150", "coco/person_val150"),
+        ("oi_val600", "openimages/person_val600"),
+        ("oi_exam400", "openimages/person_exam400"),
+    ):
         src, yml, labels, _ = m.DATASETS[ds]
         cfg = yaml.safe_load((ROOT / yml).read_text())
         assert cfg["path"] == folder and cfg["val"] == "images" and cfg["names"][0] == "person"

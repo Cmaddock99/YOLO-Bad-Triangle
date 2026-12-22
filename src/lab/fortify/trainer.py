@@ -13,11 +13,14 @@ where an uninterrupted run would be (``sync_loss_schedule``; ultralytics 8.4.23 
 (``lab.fortify.distill``): a frozen copy of ``distill_teacher`` sees each batch before the adversary
 touches it, and the student's detection loss gets the distillation terms added (``kd_*`` lines in
 ``fortify_log.jsonl``). With both at 0 nothing is built or patched, so the run is unchanged.
+Importing this module turns MLflow's usage reporting off (experiment logging stays on), so that one
+seed gives one run; see ``MLFLOW_DISABLE_TELEMETRY`` below.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -31,6 +34,13 @@ from lab.fortify.adversary import NoAdversary
 from lab.fortify.distill import Distiller, load_teacher
 from lab.fortify.head_logits import HeadLogits, detect_head
 from lab.fortify.patches import PERSON
+
+# ultralytics loads MLflow (if installed) when a trainer is built. MLflow then asks a server whether to
+# report usage, in a background thread with a 1 s timeout, and draws once from Python's shared ``random``
+# if it gets an answer: the generator that picks the training augmentations. So the same seed trained
+# differently whenever the network was slow or down (found 2026-12-22). Set before MLflow loads; a value
+# that is already in the environment wins.
+os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
 
 
 def person_boxes(batch: dict[str, Any], height: int, width: int) -> list[torch.Tensor]:

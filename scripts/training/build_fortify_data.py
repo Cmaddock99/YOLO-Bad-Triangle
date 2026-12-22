@@ -36,7 +36,14 @@ from pathlib import Path
 import numpy as np
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
-TEST_AND_PRACTICE = ("inria/test288", "coco/person282", "inria/val100", "coco/person_val150")
+TEST_AND_PRACTICE = (
+    "inria/test288",
+    "coco/person282",
+    "inria/val100",
+    "coco/person_val150",
+    "openimages/person_val600",
+    "openimages/person_exam400",
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

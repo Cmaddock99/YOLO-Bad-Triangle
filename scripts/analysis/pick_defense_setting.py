@@ -32,7 +32,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-TEST_SETS = {"inria288", "person282"}
+TEST_SETS = {"inria288", "person282", "oi_exam400"}  # oi_exam400: the locked fresh exam set
 
 
 def kv(text: str) -> tuple[str, str]:

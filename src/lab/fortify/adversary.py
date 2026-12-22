@@ -55,6 +55,9 @@ class PatchPoolConfig:
     step_max: float = 0.016
     beta: float = 0.25  # REPTILE meta step
     scale: float = 0.25  # patch side / person box height (the lab's threat model)
+    # a range of sizes (off by default): each patched photo draws its own scale, log-uniform in
+    # [lo, hi], and uses it for all its people; replaces ``scale``
+    scale_range: tuple[float, float] | None = None
     min_px: int = 16
     margin: float = -1.5  # boxmax margin on the raw person logit
     size: int = 300  # stored meta-patch side
@@ -77,6 +80,10 @@ class PatchPoolConfig:
             raise ValueError("beta must be in [0, 1]")
         if self.scale <= 0 or self.min_px < 1 or self.size < 8:
             raise ValueError("scale > 0, min_px >= 1 and size >= 8 are required")
+        if self.scale_range is not None and not (
+            len(self.scale_range) == 2 and 0.0 < self.scale_range[0] <= self.scale_range[1] <= 1.0
+        ):
+            raise ValueError(f"need 0 < lo <= hi <= 1 in scale_range, got {self.scale_range}")
         if not 0.0 <= self.bg_frac <= 1.0:
             raise ValueError("bg_frac must be in [0, 1]")
         if self.bg_count < 1 or self.bg_min_px < 1 or not 0.0 < self.bg_max_frac <= 1.0:
@@ -120,7 +127,8 @@ class PatchPoolAdversary:
     toward the mean of its adapted copies. The model trains on the result with the people's labels
     unchanged. With ``bg_frac`` > 0 a share of the images also gets background patches: squares on no
     person and no torso patch, with no label (``_background``), so the model can't learn that a patch
-    alone means a person."""
+    alone means a person. With ``scale_range`` every patched photo gets its own patch size instead of
+    the one ``scale`` (``_draw_scales``), so the model isn't hardened at a single size only."""
 
     name = "patch_pool"
 
@@ -150,6 +158,8 @@ class PatchPoolAdversary:
         self.rng = np.random.default_rng(cfg.seed + 1)
         # background patches draw only from this stream, so the torso patches come out as without them
         self.bg_rng = np.random.default_rng(cfg.seed + 2)
+        # patch sizes too: photo choice, patch choice and step sizes stay as with one size
+        self.size_rng = np.random.default_rng(cfg.seed + 3)
         self.uses = np.zeros(pool.shape[0], dtype=np.int64)
 
     @classmethod
@@ -176,6 +186,15 @@ class PatchPoolAdversary:
         steps = np.exp(rng.uniform(math.log(cfg.step_min), math.log(cfg.step_max), len(tiles)))
         return cls(pool, steps, cfg, names)
 
+    def _draw_scales(self, n: int) -> list[float]:
+        """One patch scale (side / person height) per patched photo. The clip undoes exp(log(x))
+        rounding, so lo == hi gives exactly that scale."""
+        if self.cfg.scale_range is None:
+            return [self.cfg.scale] * n
+        lo, hi = self.cfg.scale_range
+        draws = np.exp(self.size_rng.uniform(math.log(lo), math.log(hi), n))
+        return [float(s) for s in np.clip(draws, lo, hi)]
+
     def perturb(
         self, images: torch.Tensor, targets: Sequence[torch.Tensor], logits_fn: LogitsFn
     ) -> tuple[torch.Tensor, dict[str, Any]]:
@@ -192,9 +211,10 @@ class PatchPoolAdversary:
             return out, {**stats, **bg}
         height, width = int(images.shape[-2]), int(images.shape[-1])
         idx = self.rng.integers(self.pool.shape[0], size=len(chosen))
+        scales = self._draw_scales(len(chosen))
         squares = [
-            torso_squares(targets[i].detach().cpu().numpy(), height, width, cfg.scale, cfg.min_px)
-            for i in chosen
+            torso_squares(targets[i].detach().cpu().numpy(), height, width, scale, cfg.min_px)
+            for i, scale in zip(chosen, scales, strict=True)
         ]
         boxes = [targets[i] for i in chosen]
         base = images[chosen].detach()
@@ -235,6 +255,8 @@ class PatchPoolAdversary:
             "loss_before": round(loss_before, 5),
             "loss_after": round(loss_after, 5),
         }
+        if cfg.scale_range is not None:
+            stats["scale_min"], stats["scale_max"] = round(min(scales), 4), round(max(scales), 4)
         if cfg.bg_frac > 0:
             copies_by_image = {i: adapted[j] for j, i in enumerate(chosen)}
             squares_by_image = {i: squares[j] for j, i in enumerate(chosen)}
@@ -293,6 +315,8 @@ class PatchPoolAdversary:
         }
         if self.cfg.bg_frac > 0:
             state["bg_rng"] = self.bg_rng.bit_generator.state
+        if self.cfg.scale_range is not None:
+            state["size_rng"] = self.size_rng.bit_generator.state
         return state
 
     def load_state_dict(self, state: dict[str, Any]) -> None:
@@ -301,7 +325,7 @@ class PatchPoolAdversary:
         saved = {
             **asdict(PatchPoolConfig()),
             **state["cfg"],
-        }  # states from before bg_* settings existed
+        }  # states from before bg_* and scale_range existed
         if saved != asdict(self.cfg):
             raise ValueError("adversary settings differ from the saved run's; refusing to resume")
         if (
@@ -315,3 +339,5 @@ class PatchPoolAdversary:
         self.rng.bit_generator.state = state["rng"]
         if "bg_rng" in state:
             self.bg_rng.bit_generator.state = state["bg_rng"]
+        if "size_rng" in state:
+            self.size_rng.bit_generator.state = state["size_rng"]

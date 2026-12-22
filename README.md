@@ -1,24 +1,60 @@
 # YOLO-Bad-Triangle
 
-Framework-first lab for **attack → defend → evaluate** runs on Ultralytics YOLO models: perturb images (attacks), optionally harden inputs or outputs (defenses), run detection, and emit contract-shaped artifacts under `outputs/framework_runs/`.
+**The question:** can an object detector be made robust against an attacker who keeps adapting? If not, how fast does each defense fall, and why?
 
-This public repository contains the code used for a capstone on adversarial robustness for YOLO-based object detection. Historical experiment outputs, notebooks, presentation materials, and private paper-support artifacts are intentionally kept out of the public repo.
+This is the lab for finding out. It attacks a detector, defends or hardens it, attacks it again with full knowledge of the defense, and scores each round by rules written down before the round starts. So far that means Ultralytics YOLO models, the person class, and digital adversarial patches: small squares pasted on a person that make a detector miss them.
 
-## Update: November–December 2026
+It began as a capstone project (spring 2026) and has been a personal research project since November 2026.
 
-This repo started as the capstone's attack → defend → evaluate lab. Since then it has been extended into the **scoring and hardening side** of a follow-up study of universal adversarial patches against YOLO26n. The patch trainer, Colab notebooks, study rules and results summary live in [Patch_Yolo](https://github.com/Cmaddock99/Patch_Yolo); this repo holds the reusable pieces:
+## Start here
 
-- **Defenses as plugins:** a learned patch finder (`src/lab/defenses/patch_finder.py`, with `scripts/training/train_patch_finder.py` for self-adversarial retraining) and a residual-based localiser (`residual_localiser.py`), alongside the existing blur/JPEG-style defenses.
-- **Fortify (hardening) module:** `src/lab/fortify/` with `scripts/training/train_fortify.py` fine-tunes a YOLO model against a pool of patches that keep attacking it (meta-adversarial-training style); the adversary takes a patch pool, YOLO26's end-to-end loss schedule can be held fixed, and every new option is off by default.
-- **Analysis scripts:** `scripts/analysis/` has the scoring and decision tools: universal-patch scoring with grey/shuffled-pixel controls, paired-bootstrap intervals (`bootstrap_ap.py`), patch-finder evaluation, BatchNorm re-measurement (`bn_recalibrate.py`), and WiSE-FT-style weight blending (`blend_weights.py`). Plus the dataset builders (`scripts/make_inria_test.py`, `make_person_subset.py`, `make_coco_person_pool.py`, `split_yolo_set.py`) and `scripts/patch_only_fp.py`, which checks whether a patch alone is read as a person.
-- **Modularity is kept:** the attacks (FGSM, PGD, EOT-PGD, DeepFool, CW, Square) and defenses stay plugins with their tests; nothing is hard-wired to patches or to YOLO26.
+| To see | Go to |
+|---|---|
+| What was found, with the weak spots | [Results so far](#results-so-far-december-2026), below |
+| How a defense gets scored, and what counts as "holds" | [`docs/ADAPTIVE_EVALUATION_PROTOCOL.md`](docs/ADAPTIVE_EVALUATION_PROTOCOL.md) |
+| The code | [What's in the lab](#whats-in-the-lab) and [Quick start](#quick-start) |
+| The rule each main study was held to, the Colab notebooks and 136 paper notes | [Patch_Yolo](https://github.com/Cmaddock99/Patch_Yolo), the record of the patch studies |
 
-Headline results (digital patches, one threat model, held-out INRIA/COCO test photos) are in the Patch_Yolo README. In short: a universal patch cut YOLO26n's person AP50 on INRIA from 0.962 to 0.562; a learned finder undid most of that damage until an adaptive attack was trained through it; and a hardened-plus-blended YOLO26n held against fresh adaptive patches without a clean-accuracy cost. "Held against these attacks", not "robust".
+New code lands in this repo. Patch_Yolo stays up as the study record.
 
-Notes:
+## Results so far (December 2026)
 
-- Reproducing needs the INRIA person test set and COCO val2017 person subsets, which are not in this repo (`scripts/make_*` rebuild them from the public downloads) and model weights that `ultralytics` downloads on first use.
-- This public repo is a trimmed copy of the working lab: historical outputs, notebooks and presentation material stay out (see the note at the top).
+Scores are person AP50. **Damage** is how many AP50 points a patch takes away. **Protection left** is the share of the original patch's damage to the stock model that is still blocked when the attacker comes back with the strongest patch tried: 100% means the patch does nothing, 0% means no better than the undefended model.
+
+| Step | Result |
+|---|---|
+| **Attack.** One patch that hides any person from YOLO26n | INRIA test 0.962 → **0.562** (a plain grey square of the same size: 0.924). COCO test 0.742 → **0.489** (grey: 0.574). |
+| **Simple defenses.** JPEG, bit depth, median filter, denoiser | Win back 0 to 2 points. |
+| **Learned defense.** A patch finder that erases what it marks | Undid 97% / 69% of the damage (INRIA / COCO) from that fixed patch. **Then a patch was trained through the defense, and its gain fell from 39.0 to 2.2 points on INRIA and from 17.4 to 1.5 on COCO.** Retraining the finder against such attacks kept only about a quarter of its protection. |
+| **Hardening.** YOLO26n fine-tuned against 64 patches that keep attacking it, then 40% of it blended into the stock weights (`b40`) | Final exam, 400 locked Open Images photos scored once: no cost on normal photos (+0.5 points, 95% range −0.2 to +1.2). **Protection left: 44% (39 to 49)** against the strongest patch, which was trained against `b40` itself. That is a partial defense: it blocks less than half. |
+| **Stronger hardening.** The same recipe with the stock model as a teacher, 80% blended (`w30_b80`) | Against a patch trained on it: **85% (80 to 91)** on INRIA test, **45% (37 to 52)** on COCO test. It costs 1.8 points on normal COCO test photos, more than the 1 point allowed. |
+
+**What these numbers don't show.** Read them with the results.
+
+- **"Held against these attacks" is not "robust".** The attacks so far used one patch shared by everyone, few restarts, and a gradient-free check that turned out to be weak. A stronger attacker will probably do better.
+- **Size matters a lot.** The hardened models were trained and tested with patches 0.25 of a person's height. At 0.35, `b40` blocks only 17% (INRIA) and 33% (COCO) of the damage on practice photos.
+- **Stricter placement lowers the numbers.** With a patch on every labelled person, against the worst of 12 patches on practice photos, `b40` keeps 38% (INRIA) and 35% (COCO); `w30_b80` keeps 60% and 46%. All new results use this placement and aren't comparable with the table above.
+- **Digital patches only,** on one model family. Nothing in these studies was printed or filmed.
+- The hardened models were fine-tuned on photos from COCO val2017, so their scores can't be compared with papers that report on it.
+
+**How the studies are run.** Practice photos decide; exam photos confirm, once per study. Each main study's pass/fail rule is committed before its training starts (in the private working repo, so the dates here are later). Ranges are paired bootstraps over photos. AI assistants (mostly Claude) help write the code and draft the rules; the author approves each rule before it takes effect.
+
+## What's in the lab
+
+- **Attacks** as plugins: patches (one for everyone, or one per photo), FGSM, PGD, EOT-PGD, DeepFool, CW, Square and others.
+- **Patch training** ([`src/lab/patch_training/`](src/lab/patch_training/)): the universal and per-photo patch trainers, with gradients or by random search. Entry points: [`scripts/training/train_universal_patch.py`](scripts/training/train_universal_patch.py), [`scripts/training/attack_photos.py`](scripts/training/attack_photos.py).
+- **Patch placement** ([`src/lab/placement/`](src/lab/placement/)): where a patch goes on a person, from labels or from what a detector finds.
+- **Defenses** as plugins: the learned patch finder, a training-free localiser, and blur/JPEG-style filters.
+- **Hardening** ([`src/lab/fortify/`](src/lab/fortify/), [`scripts/training/train_fortify.py`](scripts/training/train_fortify.py)): fine-tuning against a pool of patches that keep attacking, with an optional clean teacher and a range of patch sizes. Weight blending: [`scripts/analysis/blend_weights.py`](scripts/analysis/blend_weights.py).
+- **Gradients through a model's reported scores** ([`src/lab/models/gradients.py`](src/lab/models/gradients.py)): refuses to return anything without a usable gradient, so an attacker with a dead gradient can't make a model look strong.
+- **Scoring** ([`scripts/analysis/`](scripts/analysis/)): grey-square and shuffled-pixel controls, paired bootstrap ranges, a check for patches that get mistaken for people.
+
+**Known issues**
+
+- On YOLO26 (end-to-end models), the FGSM, PGD, EOT-PGD, DeepFool and CW losses get no gradient from the reported detections. FGSM, PGD and EOT-PGD come out weaker than they should, so a weak result from them there says nothing about the model. The fix is being tested. The patch trainers don't have this problem.
+- The Square attack can go past its own per-pixel limit when it hits the same spot more than once.
+
+**To reproduce:** the photo sets aren't included. The `scripts/make_*` scripts rebuild them from the public INRIA, COCO and Open Images downloads, and `ultralytics` downloads the model weights on first use. This is a trimmed copy of the working lab: past run outputs and presentation files stay out.
 
 ## Quick start
 

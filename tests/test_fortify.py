@@ -302,6 +302,157 @@ def test_background_patches_go_off_people_and_leave_the_torso_patches_alone() ->
         PatchPoolConfig(bg_frac=1.5).check()
 
 
+SIZE_BASE = {"patch_frac": 0.7, "inner_steps": 2, "step_min": 0.03, "step_max": 0.03, "size": 32}
+
+
+def _two_person_photos(n: int) -> tuple[torch.Tensor, list[torch.Tensor]]:
+    torch.manual_seed(0)
+    people = torch.tensor([[10.0, 5.0, 90.0, 125.0], [120.0, 40.0, 180.0, 180.0]])
+    return torch.rand(n, 3, 192, 192), [people.clone() for _ in range(n)]
+
+
+def _size_adversary(**settings) -> PatchPoolAdversary:
+    return PatchPoolAdversary.from_sources(None, 2, 1, PatchPoolConfig(**{**SIZE_BASE, **settings}))
+
+
+@pytest.mark.parametrize("scale", [0.25, 0.35, 0.3])
+def test_a_size_range_of_one_size_changes_nothing(scale: float) -> None:
+    images, targets = _two_person_photos(6)
+    off = _size_adversary(scale=scale, bg_frac=0.5, bg_min_px=8)
+    on = _size_adversary(scale_range=(scale, scale), bg_frac=0.5, bg_min_px=8)
+    for _ in range(3):
+        out_off, stats_off = off.perturb(images, targets, _stub_logits)
+        out_on, stats_on = on.perturb(images, targets, _stub_logits)
+        assert torch.equal(out_on, out_off) and torch.equal(on.pool, off.pool)
+        assert {k: stats_on[k] for k in stats_off} == stats_off
+        assert stats_on["scale_min"] == stats_on["scale_max"] == scale
+        assert not {"scale_min", "scale_max"} & set(stats_off)
+    assert on.rng.random() == off.rng.random() and on.bg_rng.random() == off.bg_rng.random()
+    assert "size_rng" not in off.state_dict()
+    assert on._draw_scales(4) == [scale] * 4  # exactly, not up to rounding
+
+
+def test_each_photo_draws_its_own_size_and_the_other_draws_stay() -> None:
+    images, targets = _two_person_photos(12)
+    off = _size_adversary(inner_steps=0)
+    on = _size_adversary(inner_steps=0, scale_range=(0.15, 0.6))
+    pool = on.pool.clone()
+    out_off, _ = off.perturb(images, targets, _stub_logits)
+    out_on, stats = on.perturb(images, targets, _stub_logits)
+    # which photos get a patch, and which patch, come out as with one size
+    assert on.rng.random() == off.rng.random() and np.array_equal(on.uses, off.uses)
+    patched = [i for i in range(12) if not torch.equal(out_off[i], images[i])]
+    assert patched == [i for i in range(12) if not torch.equal(out_on[i], images[i])]
+    assert 2 <= len(patched) < 12
+    # every photo's people carry its own patch at its own scale, pixel for pixel
+    draws = np.random.default_rng(0 + 3).uniform(np.log(0.15), np.log(0.6), len(patched))
+    rng = np.random.default_rng(0 + 1)
+    assert patched == [i for i in range(12) if rng.random() < 0.7]
+    idx = rng.integers(pool.shape[0], size=len(patched))
+    for i, scale, k in zip(patched, np.exp(draws), idx, strict=True):
+        squares = torso_squares(targets[i].numpy(), 192, 192, float(scale), 16)
+        assert len({side for _, _, side in squares}) == 2  # two heights, two sides
+        assert torch.equal(out_on[i], paste(images[i], pool[int(k)], squares))
+    assert stats["scale_min"] == round(float(np.exp(draws.min())), 4)
+    assert stats["scale_max"] == round(float(np.exp(draws.max())), 4)
+    assert stats["scale_max"] > stats["scale_min"]
+
+
+def test_sizes_are_log_uniform_inside_the_range() -> None:
+    scales = np.array(_size_adversary(scale_range=(0.15, 0.6))._draw_scales(20000))
+    assert scales.min() >= 0.15 and scales.max() <= 0.6
+    assert scales.min() < 0.151 and scales.max() > 0.596
+    # equal shares below and above the geometric middle, 0.3 (a plain uniform draw would put 1/3 below)
+    assert abs(float((scales < 0.3).mean()) - 0.5) < 0.015
+
+
+def test_a_run_with_a_size_range_resumes_exactly() -> None:
+    images, targets = _two_person_photos(6)
+    whole = _size_adversary(scale_range=(0.2, 0.4))
+    whole.perturb(images, targets, _stub_logits)
+    state = whole.state_dict()
+    rest = _size_adversary(scale_range=(0.2, 0.4))
+    rest.load_state_dict(state)
+    out_whole, stats_whole = whole.perturb(images, targets, _stub_logits)
+    out_rest, stats_rest = rest.perturb(images, targets, _stub_logits)
+    assert torch.equal(out_rest, out_whole) and stats_rest == stats_whole
+    assert torch.equal(rest.pool, whole.pool)
+    for other in ({"scale_range": (0.2, 0.5)}, {}):  # another range, or one size
+        with pytest.raises(ValueError):
+            _size_adversary(**other).load_state_dict(state)
+    old = _size_adversary().state_dict()  # a state from before the setting existed
+    old["cfg"] = {k: v for k, v in old["cfg"].items() if k != "scale_range"}
+    _size_adversary().load_state_dict(old)
+    with pytest.raises(ValueError):
+        _size_adversary(scale_range=(0.2, 0.4)).load_state_dict(old)
+
+
+@pytest.mark.parametrize("bad", [(0.0, 0.3), (0.4, 0.2), (0.2, 1.1), (0.2,), (-0.1, 0.3)])
+def test_a_bad_size_range_is_refused(bad: tuple[float, ...]) -> None:
+    with pytest.raises(ValueError, match="scale_range"):
+        PatchPoolConfig(scale_range=bad).check()  # type: ignore[arg-type]
+
+
+def test_train_fortify_size_range_option(capsys: pytest.CaptureFixture[str]) -> None:
+    train = _load("train_fortify", "scripts/training/train_fortify.py")
+    need = ["--data", "x", "--out", "x", "--name", "x", "--pool-noise", "1", "--pool-grey", "0"]
+    assert train.build_adversary(train.parse_args(need)).cfg.scale_range is None
+    ranged = train.parse_args([*need, "--person-scale-range", "0.2", "0.4"])
+    assert train.build_adversary(ranged).cfg.scale_range == (0.2, 0.4)
+    # a run recorded before the option existed still resumes with it off, and only with it off
+    saved = json.loads(json.dumps(train.settings(train.parse_args(need))))
+    del saved["person_scale_range"]
+    assert train.with_newer_defaults(saved) == train.settings(train.parse_args(need))
+    assert train.with_newer_defaults(saved) != train.settings(ranged)
+    # the record is JSON: the range must read back equal, or a run with it could never resume
+    assert json.loads(json.dumps(train.settings(ranged))) == train.settings(ranged)
+    with pytest.raises(SystemExit):
+        train.parse_args([*need, "--person-scale", "0.3", "--person-scale-range", "0.2", "0.4"])
+    assert "not both" in capsys.readouterr().err
+
+
+MLFLOW_DRAW = """
+import random, sys
+import requests
+from importlib.metadata import version
+
+class Reply:
+    status_code = 200
+    def json(self):
+        return {"mlflow_version": version("mlflow-skinny"), "ingestion_url": "http://127.0.0.1:9"}
+
+requests.get = lambda *args, **kwargs: Reply()  # an answer at once, no network
+if sys.argv[1] == "with_trainer":
+    import lab.fortify.trainer
+    assert "mlflow" not in sys.modules  # or the setting would come too late
+random.seed(0)
+from mlflow.telemetry.client import get_telemetry_client
+client = get_telemetry_client()
+if client is not None:
+    client._fetch_config()
+    client._config_thread.join(20)
+print("same" if random.random() == random.Random(0).random() else "moved")
+"""
+
+
+def test_mlflow_usage_reporting_cannot_move_the_training_seed() -> None:
+    """MLflow turns its reporting off under pytest and in CI, so the check runs in a process that
+    doesn't look like either. ``alone`` is the control: there MLflow does move the generator."""
+    import os
+    import subprocess
+
+    pytest.importorskip("mlflow")
+    signs = ("PYTEST_", "MLFLOW_", "GITHUB_", "CI", "DO_NOT_TRACK", "JENKINS_URL", "TRAVIS", "TF_")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(signs)}
+    env["PYTHONPATH"] = str(ROOT / "src")
+    got = {}
+    for arm in ("alone", "with_trainer"):
+        done = subprocess.run([sys.executable, "-c", MLFLOW_DRAW, arm], env=env, check=True,
+                              capture_output=True, text=True)  # fmt: skip
+        got[arm] = done.stdout.split()[-1]
+    assert got == {"alone": "moved", "with_trainer": "same"}
+
+
 @needs_model
 def test_hold_loss_schedule_keeps_the_final_weights() -> None:
     from ultralytics.cfg import get_cfg

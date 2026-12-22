@@ -12,6 +12,7 @@ from PIL import Image
 
 from lab.attacks.base_attack import BaseAttack
 from lab.attacks.framework_registry import register_attack_plugin
+from lab.placement import BasePlacement, build_placement, tall_enough
 
 _ARTIFACT_PROVENANCE_KEYS = (
     "artifact_sha256",
@@ -60,9 +61,18 @@ class PretrainedPatchAttackAdapter(BaseAttack):
     # the chosen person box (clamped to [min_patch_px, image size]).
     person_scale: float | None = None
     min_patch_px: int = 16
+    # Opt-in (2026-12-21, protocol v2): a lab.placement plugin instead of placement_mode. Photos where
+    # nobody gets a patch are left clean and counted; there is no centre fallback.
+    placement: str | None = None
+    placement_params: dict[str, Any] = field(default_factory=dict)
+    # Who can get a patch: "detector" (this model's clean detections) or "labels" (the runner passes
+    # people=). min_person_px counts height after the photo is resized to 640.
+    person_source: str = "detector"
+    min_person_px: float | None = None
     fallback_mode: str = field(default="center", init=False)
     person_class_id: int = field(default=0, init=False)
     name: str = "pretrained_patch"
+    _placement: BasePlacement | None = field(init=False, repr=False, default=None)
     _artifact_path: Path = field(init=False, repr=False)
     _artifact_sha256: str = field(init=False, repr=False)
     _artifact_size: tuple[int, int] = field(init=False, repr=False)
@@ -105,7 +115,32 @@ class PretrainedPatchAttackAdapter(BaseAttack):
             if not 0.0 < self.person_scale <= 1.0:
                 raise ValueError(f"person_scale must be in (0, 1], got: {self.person_scale}")
         self.min_patch_px = int(self.min_patch_px)
+        self._placement = self._build_placement()
         self._artifact_provenance = self._load_artifact_provenance(self._artifact_path)
+
+    def _build_placement(self) -> BasePlacement | None:
+        if self.person_source not in ("detector", "labels"):
+            raise ValueError(f"person_source must be detector or labels, got: {self.person_source}")
+        if self.placement is None:
+            if self.person_source != "detector" or self.min_person_px is not None:
+                raise ValueError("person_source=labels and min_person_px need a placement")
+            if self.placement_params:
+                raise ValueError("placement_params need a placement")
+            return None
+        if self.placement_mode != PLACEMENT_LARGEST_PERSON_TORSO:
+            raise ValueError("set placement or placement_mode, not both")
+        if self.person_scale is None or self.min_person_px is None:
+            raise ValueError("a placement needs person_scale and min_person_px spelled out")
+        self.min_person_px = float(self.min_person_px)
+        params = {"min_patch_px": self.min_patch_px, **dict(self.placement_params)}
+        if "scale" in params:
+            raise ValueError("give the patch size as person_scale, not in placement_params")
+        return build_placement(self.placement, scale=self.person_scale, **params)
+
+    @property
+    def needs_people(self) -> bool:
+        """True when ``apply`` must be given ``people`` (the labelled boxes, xyxy pixels)."""
+        return self.person_source == "labels"
 
     @staticmethod
     def _artifact_sidecar_path(artifact_path: Path) -> Path:
@@ -248,14 +283,75 @@ class PretrainedPatchAttackAdapter(BaseAttack):
         left = int(np.clip(cx - patch_w // 2, 0, image_shape[1] - patch_w))
         return top, left
 
+    def _apply_placement(
+        self, image: np.ndarray, model: Any | None, people: Any | None, seed: Any | None
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        assert self._placement is not None and self.min_person_px is not None
+        height, width = image.shape[:2]
+        if self.needs_people:
+            if people is None:
+                raise ValueError("person_source=labels: the labelled people were not passed in")
+            boxes = np.asarray(people, dtype=float).reshape(-1, 4)
+        else:
+            boxes = np.asarray(self._detect_person_boxes(image, model), dtype=float).reshape(-1, 4)
+        rows = np.flatnonzero(tall_enough(boxes, height, width, self.min_person_px))
+        rng = None if seed is None else np.random.default_rng(int(seed))
+        squares = self._placement.squares(boxes[rows], height, width, rng)
+        attacked = image.copy()
+        base = self._base_patch_bgr
+        for sq in squares:
+            interp = cv2.INTER_AREA if sq.side < base.shape[0] else cv2.INTER_LINEAR
+            attacked[sq.top : sq.top + sq.side, sq.left : sq.left + sq.side] = cv2.resize(
+                base, (sq.side, sq.side), interpolation=interp
+            )
+        placed = [
+            {
+                "top": sq.top,
+                "left": sq.left,
+                "size": [sq.side, sq.side],
+                "person": None if sq.person is None else int(rows[sq.person]),
+            }
+            for sq in squares
+        ]
+        metadata: dict[str, Any] = {
+            "attack": "pretrained_patch",
+            "artifact_path": str(self._artifact_path),
+            "artifact_sha256": self._artifact_sha256,
+            "artifact_size": [self._artifact_size[0], self._artifact_size[1]],
+            "applied_patch_size": [int(base.shape[0]), int(base.shape[1])],
+            "placement": self.placement,
+            "placement_params": dict(self.placement_params),
+            "person_source": self.person_source,
+            "person_scale": self.person_scale,
+            "min_patch_px": self.min_patch_px,
+            "min_person_px": self.min_person_px,
+            "prediction_metadata": {
+                "name": "pretrained_patch",
+                "placement": self.placement,
+                "person_source": self.person_source,
+                "person_found": bool(len(boxes)),
+                "fallback_used": False,
+                "people_total": len(boxes),
+                "patched_persons": len({p["person"] for p in placed if p["person"] is not None}),
+                "placements": placed,
+            },
+        }
+        if not self.needs_people:
+            metadata["clean_detect_conf"] = self.clean_detect_conf
+            metadata["clean_detect_iou"] = self.clean_detect_iou
+        if self._artifact_provenance is not None:
+            metadata["artifact_provenance"] = dict(self._artifact_provenance)
+        return attacked, metadata
+
     def apply(
         self,
         image: np.ndarray,
         model: Any | None = None,
         **kwargs: Any,
     ) -> tuple[np.ndarray, dict[str, Any]]:
-        del kwargs
         self._ensure_hwc_uint8(image)
+        if self._placement is not None:
+            return self._apply_placement(image, model, kwargs.get("people"), kwargs.get("seed"))
         patch_bgr = self._fit_patch_to_image(self._base_patch_bgr, image.shape)  # type: ignore[arg-type]
         patch_h, patch_w = patch_bgr.shape[:2]
         boxes = self._detect_person_boxes(image, model)
