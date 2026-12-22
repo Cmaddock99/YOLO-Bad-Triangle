@@ -98,8 +98,10 @@ def _build_lane_commands(python_bin: str, lane: str) -> list[list[str]]:
                 "mi",
                 "scripts/automation/auto_cycle.py",
             ],
-            # No waivers: torch 2.14.1 / torchvision 0.29.2 have no known advisories.
-            [python_bin, "-m", "pip_audit"],
+            # One waiver, added 2026-12-22: CVE-2026-137940 (Pillow, ImageMath integer division can
+            # crash the process). It affects every release up to 13.0.0, the newest, so there is
+            # nothing to upgrade to, and nothing here uses ImageMath. Remove it once Pillow ships a fix.
+            [python_bin, "-m", "pip_audit", "--ignore-vuln", "CVE-2026-137940"],
         ]
     )
     return commands

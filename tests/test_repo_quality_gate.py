@@ -317,7 +317,7 @@ class RepoQualityGateTest(unittest.TestCase):
             ["python-custom", "scripts/ci/run_vulture.py"],
             ["python-custom", "-m", "radon", "cc", "scripts/automation/auto_cycle.py", "-s", "-a"],
             ["python-custom", "-m", "radon", "mi", "scripts/automation/auto_cycle.py"],
-            ["python-custom", "-m", "pip_audit"],
+            ["python-custom", "-m", "pip_audit", "--ignore-vuln", "CVE-2026-137940"],
         ]
 
         with patch.dict(os.environ, {}, clear=True):
