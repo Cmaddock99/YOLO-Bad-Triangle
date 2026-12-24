@@ -118,3 +118,16 @@ pip install -r requirements-dev.txt
 ```
 
 Then `ruff`, `mypy`, and full CI-parity checks are available via [`scripts/ci/run_repo_quality_gate.py`](scripts/ci/run_repo_quality_gate.py) (`--lane ci`).
+
+## License
+
+[AGPL-3.0](LICENSE), the same license as the Ultralytics library this lab is built on. You may use, change and share the code, for commercial work too. If you pass it on, changed or not, or let people use a changed version over a network, you have to offer them the source under the same license.
+
+Two parts have their own terms:
+
+- [`src/lab/defenses/residual_localiser.py`](src/lab/defenses/residual_localiser.py) includes code by Christian David Varela under the MIT License. The notice is in the file.
+- [`coco/val2017_subset500/instances_val2017_subset500.json`](coco/val2017_subset500/instances_val2017_subset500.json) is a 500-photo subset of the COCO 2017 annotations, by the COCO Consortium, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Photos, models and other packages that the scripts download keep their own licenses.
+
+Copyright © 2026 Cmaddock99.
