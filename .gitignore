@@ -62,7 +62,8 @@ docs/*
 !docs/ADAPTIVE_EVALUATION_PROTOCOL.md
 !docs/rules/
 outputs/
-notebooks/
+notebooks/*
+!notebooks/reproduce_w30_b80_coco150.ipynb
 presentations/
 
 # Local scratch files (do not commit)

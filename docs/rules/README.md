@@ -19,7 +19,7 @@ Both studies are measured under version 3 of the [scoring protocol](../ADAPTIVE_
 
 **Changes:** a fixed rule is never edited. Anything that has to change is added as a dated note at the end of its file, so the text above the note stays as it was.
 
-**About these copies:** the two rules and the protocol are byte for byte the working files. In the settings file, two folder paths were shortened. The program that runs the rounds (`scripts/run_rounds.py`) and the hardened models aren't public yet.
+**About these copies:** the two rules and the protocol are byte for byte the working files. In the settings file, two folder paths were shortened. The program that runs the rounds (`scripts/run_rounds.py`) and the hardened models weren't public then. Since December 2026 `w30_b80` and the patch `r3_20k` are, in the release [`check-w30_b80-coco150`](https://github.com/Cmaddock99/YOLO-Bad-Triangle/releases/tag/check-w30_b80-coco150); their checksums are the ones in the settings file.
 
 ## Names used in the rules
 

@@ -11,6 +11,7 @@ It began as a capstone project (spring 2026) and has been a personal research pr
 | To see | Go to |
 |---|---|
 | What was found, with the weak spots | [Results so far](#results-so-far-december-2026), below |
+| One number from below, repeated on your side: free, in a browser | [This Colab notebook](https://colab.research.google.com/github/Cmaddock99/YOLO-Bad-Triangle/blob/main/notebooks/reproduce_w30_b80_coco150.ipynb) (Runtime → Run all) |
 | How a defense gets scored, and what counts as "holds" | [`docs/ADAPTIVE_EVALUATION_PROTOCOL.md`](docs/ADAPTIVE_EVALUATION_PROTOCOL.md) |
 | What the next study will do and what will count, fixed before it starts | [`docs/rules/`](docs/rules/README.md) |
 | The code | [What's in the lab](#whats-in-the-lab) and [Quick start](#quick-start) |
@@ -61,7 +62,9 @@ Scores are person AP50. **Damage** is how many AP50 points a patch takes away. *
 
 To repeat the check: [`scripts/diagnostics/yolo26_attack_check.py`](scripts/diagnostics/yolo26_attack_check.py).
 
-**To reproduce:** the photo sets aren't included. The `scripts/make_*` scripts rebuild them from the public INRIA, COCO and Open Images downloads, and `ultralytics` downloads the model weights on first use. This is a trimmed copy of the working lab: past run outputs and presentation files stay out.
+**To repeat one number:** `python scripts/reproduce_number.py`, or [the same in Colab](https://colab.research.google.com/github/Cmaddock99/YOLO-Bad-Triangle/blob/main/notebooks/reproduce_w30_b80_coco150.ipynb). It downloads the hardened model `w30_b80`, two patches and 150 COCO photos, checks every file against its checksum, runs the four scores behind "46% protection left on COCO" and compares them with the published ones. The model and the patches are in the release [`check-w30_b80-coco150`](https://github.com/Cmaddock99/YOLO-Bad-Triangle/releases/tag/check-w30_b80-coco150); [where they come from](configs/reproduce/CREDITS.md). `b40` and the other patches aren't public yet.
+
+**To reproduce the rest:** the photo sets aren't included. The `scripts/make_*` scripts rebuild them from the public INRIA, COCO and Open Images downloads, and `ultralytics` downloads the model weights on first use. This is a trimmed copy of the working lab: past run outputs and presentation files stay out.
 
 ## Quick start
 
@@ -126,10 +129,11 @@ Then `ruff`, `mypy`, and full CI-parity checks are available via [`scripts/ci/ru
 
 [AGPL-3.0](LICENSE), the same license as the Ultralytics library this lab is built on. You may use, change and share the code, for commercial work too. If you pass it on, changed or not, or let people use a changed version over a network, you have to offer them the source under the same license.
 
-Two parts have their own terms:
+Three parts have their own terms:
 
 - [`src/lab/defenses/residual_localiser.py`](src/lab/defenses/residual_localiser.py) includes code by Christian David Varela under the MIT License. The notice is in the file.
 - [`coco/val2017_subset500/instances_val2017_subset500.json`](coco/val2017_subset500/instances_val2017_subset500.json) is a 500-photo subset of the COCO 2017 annotations, by the COCO Consortium, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The two patches in the release `check-w30_b80-coco150` were trained starting from the TC-EGA patch of Hu et al. 2022 (MIT). The notice is in [`configs/reproduce/CREDITS.md`](configs/reproduce/CREDITS.md), which also credits the COCO person boxes.
 
 Photos, models and other packages that the scripts download keep their own licenses.
 
