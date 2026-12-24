@@ -2,7 +2,7 @@
 
 **The question:** can an object detector be made robust against an attacker who keeps adapting? If not, how fast does each defense fall, and why?
 
-This is the lab for finding out. It attacks a detector, defends or hardens it, attacks it again with full knowledge of the defense, and scores each study by rules written down before it starts. Hardened models have had one such round so far; several rounds in a row are the next step. So far that means Ultralytics YOLO models, the person class, and digital adversarial patches: small squares pasted on a person that make a detector miss them.
+This is the lab for finding out. It attacks a detector, defends or hardens it, attacks it again with full knowledge of the defense, and scores each study by rules written down before it starts. Hardened models have had one such round so far; three rounds in a row are the next step, under [a rule that is already fixed](docs/rules/curve_v1_rule_2026-12-23.md). So far that means Ultralytics YOLO models, the person class, and digital adversarial patches: small squares pasted on a person that make a detector miss them.
 
 It began as a capstone project (spring 2026) and has been a personal research project since November 2026.
 
@@ -12,6 +12,7 @@ It began as a capstone project (spring 2026) and has been a personal research pr
 |---|---|
 | What was found, with the weak spots | [Results so far](#results-so-far-december-2026), below |
 | How a defense gets scored, and what counts as "holds" | [`docs/ADAPTIVE_EVALUATION_PROTOCOL.md`](docs/ADAPTIVE_EVALUATION_PROTOCOL.md) |
+| What the next study will do and what will count, fixed before it starts | [`docs/rules/`](docs/rules/README.md) |
 | The code | [What's in the lab](#whats-in-the-lab) and [Quick start](#quick-start) |
 | The rule each main study was held to, the Colab notebooks and 136 paper notes | [Patch_Yolo](https://github.com/Cmaddock99/Patch_Yolo), the record of the patch studies |
 
@@ -40,7 +41,7 @@ Scores are person AP50. **Damage** is how many AP50 points a patch takes away. *
 - **Digital patches only,** on one model family. Nothing in these studies was printed or filmed.
 - The hardened models were fine-tuned on photos from COCO val2017, so their scores can't be compared with papers that report on it.
 
-**How the studies are run.** Practice photos decide; exam photos confirm, once per study. Each main study's pass/fail rule is committed before its training starts (in the private working repo, so the dates here are later). Ranges are paired bootstraps over photos. AI assistants (mostly Claude) help write the code and draft the rules; the author approves each rule before it takes effect.
+**How the studies are run.** Practice photos decide; exam photos confirm, once per study. Each main study's pass/fail rule is committed before its training starts. For the studies above that was in the private working repo, so the dates here are later. The rules for the next two are [public before their first run](docs/rules/README.md). Ranges are paired bootstraps over photos. AI assistants (mostly Claude) help write the code and draft the rules; the author approves each rule before it takes effect.
 
 ## What's in the lab
 

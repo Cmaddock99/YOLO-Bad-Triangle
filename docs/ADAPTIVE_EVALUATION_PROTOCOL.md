@@ -1,8 +1,81 @@
-# Adaptive Evaluation Protocol v2
+# Adaptive Evaluation Protocol v3
 
-Version 2, **in force since 2026-12-21** (Colin approved it that day). Reason: the 2026-12-21 peer review. Results measured earlier keep their version 1 verdicts.
+Version 3, **in force since 2026-12-23** (Colin approved it on 2026-12-22). Reason: the second internal, AI-assisted review of 2026-12-22. Version 2 was in force from 2026-12-21, version 1 from 2026-12-20. Results keep the version they were measured under.
 
-**How to read this file:** part A lists what version 2 changes. Part B is version 1, word for word. Where they disagree, part A wins.
+**How to read this file:** part C lists what version 3 changes. Part A is what version 2 changed and part B is version 1, both word for word. Where they disagree, part C wins over part A, and part A over part B.
+
+# Part C: what version 3 changes
+
+## C1. Protection left gets a second number beside it
+
+- **Why:** a plain grey square already costs protection on this scale. On COCO practice it leaves `b40` at 60% (51 to 69). So the version 2 bar (low end at 50% or more) can only be passed there by a patch about as harmless as grey. On `oi_val600`, the set that decides (C2), grey leaves `b40` at 69% (65 to 73) and `w30_b80` at 76% (72 to 81).
+- **Protection left beyond grey** = 1 − (patch damage − grey damage on that model) ÷ (reference damage − grey damage on the stock model).
+- Every protection-left number is reported with two neighbours: the grey square's protection left on the same model (the ceiling) and protection left beyond grey.
+- The verdict bands of version 2 stay on protection left. A "holds" also needs protection left beyond grey to be above 0% at its low end.
+
+## C2. A verdict needs enough photos
+
+- A set decides a verdict only if it has at least 400 photos. Smaller sets are report only.
+- **`oi_val600` is the practice set that decides verdicts:** 600 Open Images photos, 1,763 labelled people, 1,540 of them with a patch. Its ranges are 4 to 5 points each way.
+- **No attack may train on it or pick its patch on it.** Attack runs pick on `inria/val100_full` (100 photos) and `coco/person_val150` (150 photos). Those two are report only: their ranges are about 10 points each way.
+- A COCO set of 400 can't be built. Every val2017 photo with people is a test, training or practice photo, except 198 with only small people, and YOLO26 was trained on train2017.
+- **Known flaw:** 19 of the 600 photos have one label box around a group of people. The result without them stands beside every headline.
+
+## C3. The exam scores every candidate
+
+- **Why:** attack runs stop and pick on practice photos. The picked patch is then tuned to those photos, so it looks weaker on the exam than a patch the attacker could pick there.
+- The exam scores every candidate patch of the last round, not only the pick. The report gives both: the pick's damage and the worst candidate's.
+
+## C4. The gradient-free check
+
+Stricter than version 2. On the stock model the search must
+
+- run on at least 50 photos,
+- have stopped improving (the last doubling adds under 1 point),
+- reach at least half of what the gradient attack gains over a grey square on the same photos,
+- and, as before, beat grey by 5 points and not end below its start on the target.
+
+If any of these fails, no "holds" may rest on the check.
+
+## C5. One reference per patch size, one scoring per table
+
+- The reference damage is measured at each patch size. A result at 0.35 divides by the reference at 0.35.
+- Per-photo attacks are scored with `rect=false`. Any number they are compared with, the reference included, is re-scored the same way.
+
+## C6. Things a round refuses
+
+- FGSM, PGD or EOT-PGD with `gradient_path: legacy` on an end-to-end model (YOLO26, YOLOv10).
+- A model whose gradients fail a finite-difference check at the start of the run.
+- A gradient-free check that failed C4, when the verdict would be "holds".
+
+## C7. Labels
+
+- Labels drafted with a detector are called model-assisted in every write-up. Today that is `inria/val100_full`.
+- A blind check goes with them: a person labels, or counts, the people in 20 random photos without seeing the drafts, and the agreement is reported.
+- **Done on 2026-12-22 for `inria/val100_full`, as a count:** 147 people counted against 119 labels, equal on 8 of 20 photos. Every box is on a real person. The labels miss some people who are partly hidden or far back.
+- So INRIA practice numbers are quoted with and without the 37 photos that have 7 or more labels.
+
+## C8. Choosing the second detector
+
+Fixed before its timing test:
+
+1. A different family comes first. YOLO26s is the same family as YOLO26n and counts only as a size check.
+2. Cost cap: one attack run must fit in 3 Colab units.
+3. Never chosen by which curve looks better. No hardening result on either candidate may exist when the choice is made.
+4. YOLO-World counts as open-vocabulary only if at least one result uses a prompt other than its built-in class list.
+
+## C9. What a round costs
+
+- Every round records the GPU minutes of its attacks and of its repair. They stand beside its protection left.
+
+## Changed when version 3 was adopted
+
+The proposal Colin approved read differently in four places:
+
+- **C1:** the grey numbers on `oi_val600` were added.
+- **C2:** the proposal expected a larger COCO practice set. It can't be built, and Colin chose `oi_val600` instead (2026-12-22).
+- **C7:** the proposal asked for boxes. The check was done as a count.
+- **C9** is new. Colin asked for both costs on the day he approved the proposal.
 
 # Part A: what version 2 changes
 

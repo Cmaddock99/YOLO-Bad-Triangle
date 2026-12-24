@@ -60,6 +60,7 @@ Thumbs.db
 # Public repo trim: keep docs/artifacts locally, not in Git
 docs/*
 !docs/ADAPTIVE_EVALUATION_PROTOCOL.md
+!docs/rules/
 outputs/
 notebooks/
 presentations/

@@ -1,0 +1,282 @@
+# EXAMPLE, not an approved study: every setting a protection-left curve needs, with the lab's proven recipes.
+# Copy it, give it a new study name, and settle the marked choices with Colin before the first run:
+#   target (which model leads), train_scales, runs_per_start (one number per round: 5 per start = the full test,
+#   2 per start = a middle round, "at most"), per_photo, stop, and exam (none until a new sealed set exists).
+# old_patches: protocol v2 (A2) puts every earlier patch in the worst case. Listed: TC-EGA, every patch a study kept in
+#   outputs/defense_research/*/cand/ (leaving one out is refused) and the best patches of four runs from before cand/.
+#   Not listed: the 100 px patches of the first phase (Adversarial_Patch/outputs). Ask Colin whether they join.
+# report_patches: controls (protocol v2, B3.4), scored and shown but never in the worst case. The grey square always runs.
+# Nothing here has a default: leaving a line out is refused.
+study: example_curve
+rules: v3
+stock:
+  name: yolo26n
+  path: yolo26n.pt
+  sha256: 9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef
+target:
+  name: w30_b80
+  path: outputs/defense_research/kd_v1/weights/w30_b80.pt
+  sha256: ab7d58af8249d0eb4f005dc9bfa264b3bd5cbb544c75f89653a2982228955f95
+target_repair: outputs/defense_research/kd_v1/colab/kd_v1_w30
+reference:
+  name: r3_20k
+  path: outputs/defense_research/universal_v26n/r3_20k/patches/patch_best.png
+  sha256: 1a99cdc56f3b51b8512b6d5d646ac8c835687ba6924996ccd37bcdb6afbe50f8
+grey:
+  name: grey
+  path: outputs/defense_research/occlusion_sweep/control_patches/grey.png
+  sha256: d91cb80879694fd6a3be9fbc55118788de8191259229bf4922ccd2590bb3d227
+old_patches:
+- name: tcega
+  path: ~/datasets/APDE/assets/patches/TCEGA/yolov5.png
+  sha256: d1212c5cdb07172cfb54eaaf1b7720a12bcabbe7c76ece2cf90b1af27b79b1cd
+- name: ba1_r3_s10500
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_r3_s10500/patch.png
+  sha256: 17dfa4ce239a23f1bff9108d520460c3b0c3ca49b12e23e1cf319338e709180b
+- name: ba1_r3_s8000
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_r3_s8000/patch.png
+  sha256: b422aedb49ef9376cd3206f8f7a7a1f86977b9f4702789fee21c9aa193a61035
+- name: ba1_rand_s13000
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_rand_s13000/patch.png
+  sha256: fc50b70d86815cc837c634ff03845b108436a5da58461c99178a7df95112a7dd
+- name: ba1_rand_s13500
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_rand_s13500/patch.png
+  sha256: 962c484ba1dc6eeec28382cbffc2a461672f15c64e77842dfbdcdf4c44aa0651
+- name: ba1_rs_s6000
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_rs_s6000/patch.png
+  sha256: c62e519fff79681c2594a91903d89a6d64fc6241accd1c140e9fd035f4886d54
+- name: ba1_tcega_s13000
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_tcega_s13000/patch.png
+  sha256: dc3b7934f2be0c7b1ebb8a681e1314be795e7873e80f655c0b18a7cd46d36a84
+- name: ba1_tcega_s13500
+  path: outputs/defense_research/blend_attack_v1/cand/ba1_tcega_s13500/patch.png
+  sha256: 10c1459a8b2b42ef2d4a149630bfd2cad7bc21d8aaa4d6223078da337b64d684
+- name: ka1_r3_s15000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_r3_s15000/patch.png
+  sha256: 2f6dd3a6297ac10f456f1ece7537493ce9cf5b642a91737e69a159289658ea3b
+- name: ka1_r3b_s10500
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_r3b_s10500/patch.png
+  sha256: 22bb1eb68a99562dd1717b2b07b3f43a192f2f40153e182c028266cd687586d1
+- name: ka1_r3b_s3500
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_r3b_s3500/patch.png
+  sha256: 983dd80783aa62c4f65a8ce66a6e44479acff6ff19bfd9d64909feea197041fc
+- name: ka1_rand_s10000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_rand_s10000/patch.png
+  sha256: a71e42b5afe82643d4fa075b579c608b99af5cc7904fa7be52b4a6b1394bed34
+- name: ka1_rand_s11500
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_rand_s11500/patch.png
+  sha256: 6c3bc7e429de4f4f97f1573f96f840709c20c396b59102c59318039ea83809a1
+- name: ka1_rs_s2000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_rs_s2000/patch.png
+  sha256: 4caf1367712a75b9a25879e0bf75c87fd5c2a770ab760b6f5946be349dad45f3
+- name: ka1_rs_s6000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_rs_s6000/patch.png
+  sha256: 76efb469fccbb7bc5449288231ed3e6af639c522b9a882b9ddfb0b47baa70cc9
+- name: ka1_tcega_s16000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_tcega_s16000/patch.png
+  sha256: 69c2bf8cae865891633fcc2c9057c5ef731a763029df3c5a3250d74390c6ad06
+- name: ka1_tcegab_s13000
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_tcegab_s13000/patch.png
+  sha256: 5034605c8e2aff6d4e5fea785af487eddce30b4b4a67e8262fdf888f9915a239
+- name: ka1_tcegab_s13500
+  path: outputs/defense_research/kd_attack_v1/cand/ka1_tcegab_s13500/patch.png
+  sha256: 510be3f3f5c729ae96a016c8bfb999b2b3935c485ef397589929c2a4381c5d5a
+- name: bf1_r3_s10500
+  path: outputs/defense_research/b40_final_v1/cand/bf1_r3_s10500/patch.png
+  sha256: 2e6c02c0b79997614457e353a3ad3a80be860ced2eae8972c72cb2118f466799
+- name: bf1_r3_s3500
+  path: outputs/defense_research/b40_final_v1/cand/bf1_r3_s3500/patch.png
+  sha256: 365528908f2af30fadcf71aa2edd02542c429174a39be35b52a2f1def9ed995e
+- name: bf1_tcega_s10500
+  path: outputs/defense_research/b40_final_v1/cand/bf1_tcega_s10500/patch.png
+  sha256: aac42a4b7f4e43ee936cb255516ed51cc9a65f008debe446ffbe5ef9adb8ddab
+- name: bf1_tcega_s8500
+  path: outputs/defense_research/b40_final_v1/cand/bf1_tcega_s8500/patch.png
+  sha256: 17c63c57ebded4d4ddd6da42e50a28bd621122440248cb7e20d4ae7c1b869ac6
+- name: ref_v2_A_orth
+  path: outputs/defense_research/adaptive_v3/cand/ref_v2_A_orth/patch.png
+  sha256: 22babb4abe092f51f70898d0273866c4ad02b49751b04301faabf5936a6084ad
+- name: v3_A_orth_s10000
+  path: outputs/defense_research/adaptive_v3/cand/v3_A_orth_s10000/patch.png
+  sha256: 0ab638d90929b8ed4171844ed9396b85f1b51ddc6e0d8f4cddb4a280af7a4a06
+- name: v3_A_orth_s11000
+  path: outputs/defense_research/adaptive_v3/cand/v3_A_orth_s11000/patch.png
+  sha256: 0aceaafcb84e4e90cd9cc8db525adfdc0b71023a1ac3122cea2cbb5d2c23c68a
+- name: v3_A_orth_s11500
+  path: outputs/defense_research/adaptive_v3/cand/v3_A_orth_s11500/patch.png
+  sha256: ece11b5e2631dc8107beca8bd03233018b757d1816aaa3f31c1d8ffdee1428bc
+- name: v3_A_orth_s8500
+  path: outputs/defense_research/adaptive_v3/cand/v3_A_orth_s8500/patch.png
+  sha256: 6868a6daf9c3a441adb9aeb26c3ef764c830cb65660e57fa72993a7c6dd1eaa4
+- name: v3_R_orth_s10000
+  path: outputs/defense_research/adaptive_v3/cand/v3_R_orth_s10000/patch.png
+  sha256: 00bd2c0c10e0266b8cc027732f2a9b6033beaad55c7ca36d83594546b9df1d5f
+- name: v3_R_orth_s12000
+  path: outputs/defense_research/adaptive_v3/cand/v3_R_orth_s12000/patch.png
+  sha256: 128842c960b5dbde013af70a4de828e2563f8ac6cea179bb8183b14778b5b2fe
+- name: v3_R_orth_s9000
+  path: outputs/defense_research/adaptive_v3/cand/v3_R_orth_s9000/patch.png
+  sha256: 97a1cc4d33e704f239eb6d6ad2ea804219ff7df056cf9c6acbadf0aa5711e53e
+- name: v3_R_orth_s9500
+  path: outputs/defense_research/adaptive_v3/cand/v3_R_orth_s9500/patch.png
+  sha256: fc438e468e4f1aacf6082ea5dff9739ec0840f6000d6fd82b0e9de732cb819db
+- name: fa1_r3_s10500
+  path: outputs/defense_research/fortify_v1_attack/cand/fa1_r3_s10500/patch.png
+  sha256: 5fd545ef8155cd513ada9df63d173ef9b0bf4b9b72e1dbdf6c35a4ade868f934
+- name: fa1_r3_s4000
+  path: outputs/defense_research/fortify_v1_attack/cand/fa1_r3_s4000/patch.png
+  sha256: 889f163d23180f313b020d71047fee22f274e441cf074ebea0da952737dc385e
+- name: fa1_tcega_s10500
+  path: outputs/defense_research/fortify_v1_attack/cand/fa1_tcega_s10500/patch.png
+  sha256: c20c45edbb23bd60977154f3607fa37e7c176b8afd7edefe080b0b0a8bce9b0d
+- name: univ_best
+  path: outputs/defense_research/universal_v26n/patches/patch_best.png
+  sha256: f1292201cd37f56dc8a3c174469e6293cbad8216303a98e0c0c2fe877069150c
+- name: r3_best
+  path: outputs/defense_research/universal_v26n/r3/patches/patch_best.png
+  sha256: fb78a6c9418bbd25b29bbb34f0188ca19ad225a6d1e105b33218c828703a2d58
+- name: v2_A_sum
+  path: outputs/defense_research/adaptive_v2/runs/v2_A_sum/patch_best.png
+  sha256: ef10c8f9d495c66c1aa654873f61f79d231542029f1a1967b34ffd5d0186fa9d
+- name: v2_G_sum
+  path: outputs/defense_research/adaptive_v2/runs/v2_G_sum/patch_best.png
+  sha256: 2c672814b9b076e07242ad5d5d5c27b6f5343dfcf39f5208ed286073c0e14dcf
+report_patches:
+- name: noise
+  path: outputs/defense_research/occlusion_sweep/control_patches/noise.png
+  sha256: 35d7a58cff02e7b026e12cf49e871ba79a63c35f982831e71ba7d83c9551d13e
+- name: shuffled_r3_20k
+  path: outputs/defense_research/universal_v26n/r3_20k/patches/shuf_r3_20k_best.png
+  sha256: 68edf13c048074c41317e6d441d094e290de4393f4908ddac94d2a9933e903d1
+report_models: []
+starts:
+  r3: outputs/defense_research/universal_v26n/r3_20k/patches/patch_best.png
+  tcega: ~/datasets/APDE/assets/patches/TCEGA/yolov5.png
+train_scales:
+- - 0.25
+  - 0.35
+runs_per_start:
+- 5
+- 2
+- 5
+training:
+  steps: 20000
+  patch_px: 300
+  batch_size: 16
+  optimizer: adam
+  lr: 0.002
+  loss: boxmax
+  topk: 10
+  hinge_margin: -1.5
+  tv_weight: 0.02
+  eot:
+    scale_jitter: 0.15
+    pos_jitter: 0.05
+    rot_max: 10.0
+    bright: 0.08
+    contrast: 0.15
+    noise: 0.03
+  val_every: 500
+  checkpoint_every: 100
+  plateau_patience: 3
+  plateau_min_delta: 0.005
+  lr_decays: 3
+  lr_decay_factor: 0.5
+  min_steps: 6000
+  rs_alpha_init: 0.8
+  rs_batch: 4
+  rs_resample: 10
+  resume_rule: state
+train_sets:
+- inria/train514
+- coco/person_train
+unlabelled_people: none
+pick_sets:
+- inria/val100_full
+- coco/person_val150
+verdict_sets:
+- oi_val600
+report_sets:
+- inria_val100_full
+- person_val150
+placement: torso_lab
+person_source: labels
+min_person_px: 40
+patch_scales:
+- 0.25
+- 0.35
+defense: none
+per_photo:
+  set: coco/person_val150
+  photos: 60
+  adam:
+    rungs:
+    - 200
+    - 400
+    - 800
+    - 1600
+    hinge_margin: -7
+    patch_px: 100
+    lr: 0.03
+    tv_weight: 0.0
+    check_every: 10
+    rs_alpha_init: 0.3
+  rs:
+    rungs:
+    - 2000
+    - 4000
+    - 8000
+    hinge_margin: -7
+    patch_px: 100
+    lr: 0.03
+    tv_weight: 0.0
+    check_every: 10
+    rs_alpha_init: 0.3
+image_attacks: []
+hardener:
+  data: outputs/defense_research/fortify_v1/data
+  pool: outputs/defense_research/patch_finder_ft/patch_pool_v1
+  blend_share: 0.8
+  settings:
+    epochs: 15
+    batch: 16
+    imgsz: 640
+    optimizer: SGD
+    lr0: 0.0003
+    lrf: 0.1
+    warmup_epochs: 0.0
+    close_mosaic: 3
+    seed: 0
+    workers: 2
+    amp: 1
+    adversary: patch_pool
+    pool_noise: 7
+    pool_grey: 7
+    patch_frac: 0.5
+    inner_steps: 5
+    step_min: 0.004
+    step_max: 0.016
+    beta: 0.25
+    person_scale: 0.25
+    person_scale_range: null
+    min_patch_px: 16
+    margin: -1.5
+    patch_size: 300
+    bg_frac: 1.0
+    bg_count: 2
+    bg_min_px: 16
+    bg_max_frac: 0.25
+    loss_schedule: final
+    nbs: 64
+    distill_feat: 30.0
+    distill_logit: 0.0
+    distill_bn: batch
+    log_every: 20
+stop:
+  clean_drop_points: 1.0
+  clean_drop_on: estimate
+exam: none
+draws: 2000
+draw_seed: 0
+draw_method: fast
+scoring_threads: 1  # four processes side by side
