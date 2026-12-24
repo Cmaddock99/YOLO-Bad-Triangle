@@ -13,7 +13,11 @@ import torch.nn.functional as F
 from lab.attacks.base_attack import BaseAttack
 from lab.attacks.framework_registry import register_attack_plugin
 from lab.config.contracts import PIXEL_MAX
+from lab.patch_training.random_search import area_share
 from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
+
+# Tries at finding a colour that changes the square (1 in 8 draws repeats a solid square's colour).
+_REDRAWS = 10
 
 # Below-production-default threshold used to score detections inside the attack loop.
 # Intentionally low so weak detections are still counted against the adversary.
@@ -24,7 +28,16 @@ LOGGER = logging.getLogger(__name__)
 
 
 class SquareAttack:
-    """Query-based L∞ Square Attack (black-box — no gradients required)."""
+    """The L∞ Square Attack (Andriushchenko et al., ECCV 2020): only looks at scores, no gradients.
+
+    The first query paints vertical stripes one pixel wide at plus or minus ``eps``. Each later query
+    repaints one square of the best picture so far, plus or minus ``eps`` from the photo with one sign
+    per colour channel, and keeps it if the score drops. ``p_init`` is the share of the photo's AREA
+    the first squares cover; it shrinks on the schedule of the authors' code.
+
+    Until 2026-12-22 this was a weaker search (small squares of per-pixel noise, no stripes, ``p_init``
+    a share of the side), so older Square numbers don't compare with these.
+    """
 
     def __init__(
         self,
@@ -47,12 +60,13 @@ class SquareAttack:
         anchor_conf = FGSMAttack._anchor_confidence(tensors)
         if anchor_conf is not None:
             return float(anchor_conf[anchor_conf > _DETECTION_CONF_THRESHOLD].sum().item())
-        total = 0.0
         for t in tensors:
             if t.ndim >= 2 and t.shape[-1] >= 5:
+                # The first such tensor holds the detections, confidence in column 4. What follows
+                # is side outputs: YOLO26 returns its feature maps too, and they drown the score.
                 conf = t[..., 4]
-                total += float(conf[conf > _DETECTION_CONF_THRESHOLD].sum().item())
-        return total
+                return float(conf[conf > _DETECTION_CONF_THRESHOLD].sum().item())
+        return 0.0
 
     def _apply_to_tensor(
         self,
@@ -61,7 +75,8 @@ class SquareAttack:
         *,
         generator: torch.Generator,
     ) -> tuple[torch.Tensor, dict[str, Any]]:
-        _, _, orig_h, orig_w = x_orig.shape
+        _, channels, h, w = x_orig.shape
+        device = x_orig.device
 
         stride_val = getattr(torch_model, "stride", torch.tensor([32]))
         stride = (
@@ -69,69 +84,42 @@ class SquareAttack:
             if isinstance(stride_val, torch.Tensor)
             else int(stride_val)
         )
-        pad_h = (stride - (orig_h % stride)) % stride
-        pad_w = (stride - (orig_w % stride)) % stride
-        if pad_h or pad_w:
-            x_padded = F.pad(x_orig, (0, pad_w, 0, pad_h), mode="replicate")
-        else:
-            x_padded = x_orig
+        pad = (0, (stride - (w % stride)) % stride, 0, (stride - (h % stride)) % stride)
 
-        _, _, h, w = x_padded.shape
-        device = x_padded.device
+        def score_of(picture: torch.Tensor) -> float:
+            padded = F.pad(picture, pad, mode="replicate") if any(pad) else picture
+            return self._score(torch_model(padded))
+
+        def at_eps(photo: torch.Tensor, *sign_shape: int) -> torch.Tensor:
+            """``photo`` moved by plus or minus eps, one random sign per entry of ``sign_shape``."""
+            signs = torch.randint(0, 2, (1, channels, *sign_shape), generator=generator)
+            return torch.clamp(photo + self.eps * (signs.float() * 2.0 - 1.0).to(device), 0.0, 1.0)
 
         with torch.no_grad():
-            best = x_padded.clone()
-            best_score = self._score(torch_model(best))
-
+            best = x_orig
+            best_score = clean_score = score_of(x_orig)
             queries_used = 0
-            for step in range(self.n_queries):
-                p = self.p_init * (0.5 ** (step / max(self.n_queries, 1)))
-                sq_h = max(1, math.ceil(p * h))
-                sq_w = max(1, math.ceil(p * w))
-
-                top = int(
-                    torch.randint(
-                        0,
-                        max(1, h - sq_h + 1),
-                        (1,),
-                        generator=generator,
-                    ).item()
-                )
-                left = int(
-                    torch.randint(
-                        0,
-                        max(1, w - sq_w + 1),
-                        (1,),
-                        generator=generator,
-                    ).item()
-                )
-
-                sign = (
-                    torch.randint(
-                        0,
-                        2,
-                        (1, x_padded.shape[1], sq_h, sq_w),
-                        generator=generator,
-                    ).float()
-                    * 2.0
-                    - 1.0
-                ).to(device)
-
-                candidate = best.clone()
-                candidate[:, :, top : top + sq_h, left : left + sq_w] = torch.clamp(
-                    candidate[:, :, top : top + sq_h, left : left + sq_w] + self.eps * sign,
-                    0.0,
-                    1.0,
-                )
-
-                score = self._score(torch_model(candidate))
+            while queries_used < self.n_queries and best_score > 0.0:
+                if queries_used == 0:
+                    candidate = at_eps(x_orig, 1, w)
+                else:
+                    share = area_share(queries_used - 1, self.n_queries, self.p_init)
+                    side = min(h, w, max(1, round(math.sqrt(share * h * w))))
+                    top = int(torch.randint(0, h - side + 1, (1,), generator=generator).item())
+                    left = int(torch.randint(0, w - side + 1, (1,), generator=generator).item())
+                    square = (..., slice(top, top + side), slice(left, left + side))
+                    candidate = best.clone()
+                    for _ in range(_REDRAWS):  # don't spend a query on the picture we already have
+                        candidate[square] = at_eps(x_orig[square], 1, 1)
+                        if not torch.equal(candidate[square], best[square]):
+                            break
+                score = score_of(candidate)
                 queries_used += 1
-                if score < best_score:
-                    best = candidate
-                    best_score = score
-
-        if pad_h or pad_w:
-            best = best[:, :, :orig_h, :orig_w]
+                # the search starts from the stripes even if they don't help by themselves
+                if queries_used == 1 or score < best_score:
+                    best, best_score = candidate, score
+            if best_score > clean_score:
+                best, best_score = x_orig, clean_score
 
         return best, {
             "attack": "square",

@@ -53,10 +53,13 @@ Scores are person AP50. **Damage** is how many AP50 points a patch takes away. *
 - **Gradients through a model's reported scores** ([`src/lab/models/gradients.py`](src/lab/models/gradients.py)): refuses model heads it doesn't know instead of returning numbers that only look like gradients. It can't catch every wrong gradient, so each attack is also measured against same-size random noise.
 - **Scoring** ([`scripts/analysis/`](scripts/analysis/)): grey-square and shuffled-pixel controls, paired bootstrap ranges, a check for patches that get mistaken for people.
 
-**Known issues**
+**Attacks on YOLO26**
 
-- On YOLO26 (end-to-end models), the FGSM, PGD, EOT-PGD, DeepFool and CW losses get no gradient from the reported detections. FGSM, PGD and EOT-PGD come out weaker than they should, so a weak result from them there says nothing about the model. The fix is being tested. The patch trainers don't have this problem.
-- The Square attack can go past its own per-pixel limit when it hits the same spot more than once.
+- YOLO26 reports its detections without a gradient. For FGSM, PGD and EOT-PGD, set `gradient_path: scores` in the attack's `params` to follow the scores the detector reports. The default, `legacy`, stays so that older runs repeat; on YOLO26 it is weaker than it should be and logs a warning. On 8 practice photos, PGD took the top person score from 0.82 to 0.64 with `legacy` and to 0.12 with `scores`.
+- DeepFool, CW and the two masked FGSM attacks don't have that option. In the same check (4 photos) DeepFool still worked and CW barely moved the score. A weak result there from CW or a masked FGSM says nothing about the model.
+- Square was rebuilt in December 2026 to match the published attack, and it now stays within its per-pixel limit. Square numbers from before that don't compare with new ones.
+
+To repeat the check: [`scripts/diagnostics/yolo26_attack_check.py`](scripts/diagnostics/yolo26_attack_check.py).
 
 **To reproduce:** the photo sets aren't included. The `scripts/make_*` scripts rebuild them from the public INRIA, COCO and Open Images downloads, and `ultralytics` downloads the model weights on first use. This is a trimmed copy of the working lab: past run outputs and presentation files stay out.
 

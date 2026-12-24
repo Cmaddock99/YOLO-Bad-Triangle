@@ -6,6 +6,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
+from .fgsm_adapter import GRADIENT_LEGACY
 from .objective import AttackObjective
 from .pgd_adapter import PGDAttack, _validate_finite_range, _validate_positive_int
 
@@ -29,6 +30,7 @@ class EOTPGDAttack(PGDAttack):
         brightness_jitter: float = 0.08,
         contrast_jitter: float = 0.08,
         blur_prob: float = 0.25,
+        gradient_path: str = GRADIENT_LEGACY,
     ) -> None:
         super().__init__(
             epsilon=epsilon,
@@ -37,6 +39,7 @@ class EOTPGDAttack(PGDAttack):
             random_start=random_start,
             restarts=restarts,
             objective=objective,
+            gradient_path=gradient_path,
         )
         self.eot_samples = _validate_positive_int("eot_samples", eot_samples)
         self.scale_jitter = _validate_finite_range(
@@ -173,8 +176,9 @@ class EOTPGDAttack(PGDAttack):
                 with torch.inference_mode(False), torch.enable_grad():
                     for _sample_idx in range(self.eot_samples):
                         view = self._random_transform(x_adv, generator=generator)
-                        outputs = torch_model(view)
-                        loss = self._compute_loss(outputs, image=view, target=target)
+                        loss = self._loss_at(
+                            view, model=model, torch_model=torch_model, target=target
+                        )
                         loss_sum = loss if loss_sum is None else (loss_sum + loss)
                     if loss_sum is None:
                         raise RuntimeError(
@@ -204,8 +208,9 @@ class EOTPGDAttack(PGDAttack):
 
             with torch.inference_mode(False), torch.enable_grad():
                 final = x_adv.detach().requires_grad_(True)
-                outputs = torch_model(final)
-                final_loss = self._compute_loss(outputs, image=final, target=target).detach()
+                final_loss = self._loss_at(
+                    final, model=model, torch_model=torch_model, target=target
+                ).detach()
             if best_loss is None or final_loss.item() > best_loss.item():
                 best_loss = final_loss
                 best_adv = x_adv

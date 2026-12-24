@@ -449,6 +449,20 @@ class _DummyDetectionModel(torch.nn.Module):
         return out
 
 
+class _EveryTryHelpsModel(torch.nn.Module):
+    """Scores a little lower on every call, so the Square attack keeps every square it tries."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        out = torch.zeros(x.shape[0], 1, 85)
+        out[:, :, 4] = 0.9 - 0.001 * self.calls
+        self.calls += 1
+        return out
+
+
 class SquareAttackTest(unittest.TestCase):
     def setUp(self) -> None:
         self.image = np.full((64, 64, 3), 127, dtype=np.uint8)
@@ -494,6 +508,137 @@ class SquareAttackTest(unittest.TestCase):
         img_a, _ = attack.apply(self.image, model=model, seed=123)
         img_b, _ = attack.apply(self.image, model=model, seed=123)
         np.testing.assert_array_equal(img_a, img_b)
+
+    @staticmethod
+    def _square_on_tensor(x: torch.Tensor, **settings: float) -> torch.Tensor:
+        from lab.attacks.square_adapter import SquareAttack
+
+        generator = torch.Generator(device="cpu").manual_seed(0)
+        out, _ = SquareAttack(**settings)._apply_to_tensor(
+            x, _EveryTryHelpsModel(), generator=generator
+        )
+        return out
+
+    def test_square_overlapping_squares_stay_within_eps(self) -> None:
+        """Squares that land on each other must not add up past eps (they did until 2026-12-22)."""
+        # 50 x 70 also covers the padded edge; the values include black and white
+        x = torch.rand((1, 3, 50, 70), generator=torch.Generator().manual_seed(1))
+        x[..., :10], x[..., -10:] = 0.0, 1.0
+        out = self._square_on_tensor(x, eps=0.05, n_queries=60, p_init=1.0)
+        self.assertEqual(out.shape, x.shape)
+        self.assertLessEqual(float((out - x).abs().max()), 0.05 + 1e-6)
+        self.assertGreaterEqual(float(out.min()), 0.0)
+        self.assertLessEqual(float(out.max()), 1.0)
+
+    def test_square_saved_image_stays_within_eps(self) -> None:
+        image = np.random.default_rng(0).integers(0, 256, (64, 64, 3), dtype=np.uint8)
+        attack = build_attack_plugin("square", eps=0.05, n_queries=60, p_init=1.0)
+        out, _ = attack.apply(image, model=_EveryTryHelpsModel(), seed=0)
+        change = np.abs(out.astype(int) - image.astype(int))
+        self.assertEqual(
+            int(change.max()), 13
+        )  # 0.05 * 255 = 12.75, rounded to a whole pixel value
+
+    def _square_queries(
+        self, x: torch.Tensor, scores: list[float], **settings: float
+    ) -> tuple[torch.Tensor, dict, list[torch.Tensor]]:
+        """Run the attack against scripted scores (the first is the clean photo's); also return
+        every picture the model was shown."""
+        from lab.attacks.square_adapter import SquareAttack
+
+        shown: list[torch.Tensor] = []
+
+        class _Scripted(torch.nn.Module):
+            def forward(self, z: torch.Tensor) -> torch.Tensor:
+                out = torch.zeros(1, 1, 85)
+                out[..., 4] = scores[min(len(shown), len(scores) - 1)]
+                shown.append(z.clone())
+                return out
+
+        generator = torch.Generator(device="cpu").manual_seed(0)
+        out, meta = SquareAttack(**settings)._apply_to_tensor(x, _Scripted(), generator=generator)
+        return out, meta, shown
+
+    def test_square_starts_from_vertical_stripes(self) -> None:
+        x = torch.full((1, 3, 64, 64), 0.5)
+        out, meta, shown = self._square_queries(x, [0.9, 0.8], eps=0.05, n_queries=1)
+        torch.testing.assert_close((out - x).abs(), torch.full_like(x, 0.05))
+        self.assertTrue(torch.equal(out, out[:, :, :1].expand_as(out)))  # one colour per column
+        self.assertGreater(len(torch.unique(out[0, :, 0], dim=1).T), 4)  # columns differ
+        self.assertEqual((meta["queries_used"], len(shown)), (1, 2))
+
+    def test_square_repaints_one_solid_square_per_query(self) -> None:
+        """5% is a share of the area (side 14 of 64), and each colour channel moves as a whole."""
+        x = torch.full((1, 3, 64, 64), 0.5)
+        scores = [0.9 - 0.01 * i for i in range(12)]  # every try helps
+        out, _, shown = self._square_queries(x, scores, eps=0.05, n_queries=11, p_init=0.05)
+        # square i sits at i/11 of the run, where the authors' code divides p by 1, 16, 32, 64, 64,
+        # 128, 128, 256, 256 and 512: sqrt(0.05 / that) * 64, rounded, at least 1
+        sides = [14, 4, 3, 2, 2, 1, 1, 1, 1, 1]
+        for before, after, side in zip(shown[1:-1], shown[2:], sides, strict=True):
+            rows, cols = torch.nonzero((after != before)[0].any(dim=0), as_tuple=True)
+            top, bottom, left, right = (
+                int(v) for v in (rows.min(), rows.max(), cols.min(), cols.max())
+            )
+            self.assertLessEqual(max(bottom - top, right - left) + 1, side)
+            self.assertEqual(bottom - top + 1, side)
+            window = after[0, :, top : bottom + 1, left : right + 1].flatten(1)
+            self.assertTrue(torch.equal(window, window[:, :1].expand_as(window)))
+        self.assertTrue(torch.equal(out, shown[-1]))  # each step built on the one before
+
+    def test_square_drops_a_try_that_does_not_help_and_never_repeats_its_best(self) -> None:
+        x = torch.full((1, 3, 64, 64), 0.5)
+        out, meta, shown = self._square_queries(
+            x, [0.9, 0.5, 0.5, 0.6], eps=0.05, n_queries=40, p_init=0.01
+        )
+        self.assertTrue(torch.equal(out, shown[1]))  # the stripes, the only step that helped
+        self.assertTrue(all(not torch.equal(z, shown[1]) for z in shown[2:]))
+        self.assertEqual(meta["queries_used"], 40)
+
+    def test_square_keeps_the_stripes_as_its_start_even_if_they_hurt(self) -> None:
+        x = torch.full((1, 3, 64, 64), 0.5)
+        out, _, _ = self._square_queries(x, [0.5, 0.7, 0.6, 0.4], eps=0.05, n_queries=3)
+        torch.testing.assert_close((out - x).abs(), torch.full_like(x, 0.05))
+
+    def test_square_returns_the_photo_when_nothing_beats_it(self) -> None:
+        x = torch.rand((1, 3, 64, 64), generator=torch.Generator().manual_seed(1))
+        out, meta, _ = self._square_queries(x, [0.3, 0.9, 0.8, 0.7], eps=0.05, n_queries=9)
+        self.assertTrue(torch.equal(out, x))
+        self.assertAlmostEqual(meta["final_score"], 0.3, places=5)
+
+    def test_square_stops_once_nothing_is_detected(self) -> None:
+        x = torch.full((1, 3, 64, 64), 0.5)
+        out, meta, _ = self._square_queries(x, [0.9, 0.5, 0.05], eps=0.05, n_queries=50)
+        self.assertEqual((meta["queries_used"], meta["final_score"]), (2, 0.0))
+        self.assertFalse(torch.equal(out, x))
+        _, meta, _ = self._square_queries(x, [0.05], eps=0.05, n_queries=50)
+        self.assertEqual(meta["queries_used"], 0)
+
+    def test_square_pads_the_picture_the_model_sees_not_the_photo(self) -> None:
+        x = torch.rand((1, 3, 50, 70), generator=torch.Generator().manual_seed(1))
+        out, _, shown = self._square_queries(x, [0.9, 0.8, 0.7, 0.6], eps=0.05, n_queries=3)
+        self.assertEqual(out.shape, x.shape)
+        self.assertTrue(all(z.shape[-2:] == (64, 96) for z in shown))
+        self.assertTrue(torch.equal(shown[-1][..., :50, :70], out))
+        self.assertTrue(
+            torch.equal(shown[-1][..., 50:, :70], out[..., -1:, :].expand(1, 3, 14, 70))
+        )
+
+    def test_square_score_reads_only_the_reported_detections(self) -> None:
+        """YOLO26 returns its detections first, then side outputs that must not steer the search."""
+        from lab.attacks.square_adapter import SquareAttack
+
+        found = torch.zeros(1, 300, 6)
+        found[0, :3, 4] = torch.tensor([0.9, 0.5, 0.05])  # the last one is under the 0.1 floor
+        side = {"one2many": {"boxes": torch.ones(1, 4, 84), "feats": [torch.ones(1, 64, 8, 8)]}}
+        attack = SquareAttack()
+        self.assertAlmostEqual(attack._score((found, side)), 1.4, places=5)
+        self.assertEqual(attack._score((torch.zeros(1, 300, 6), side)), 0.0)
+        self.assertEqual(attack._score(torch.ones(1, 3)), 0.0)  # nothing to read
+        # YOLOv8 and YOLO11 (classes in the rows) are read as before
+        rows = torch.zeros(1, 84, 100)
+        rows[0, 4, 0], rows[0, 7, 0], rows[0, 5, 1] = 0.8, 0.3, 0.6
+        self.assertAlmostEqual(attack._score((rows, side)), 1.4, places=5)
 
 
 class _DummyCWModel(torch.nn.Module):

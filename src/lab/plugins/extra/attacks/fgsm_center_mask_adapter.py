@@ -53,9 +53,11 @@ class FGSMCenterMaskAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(
@@ -73,5 +75,6 @@ class FGSMCenterMaskAttackAdapter(BaseAttack):
             "attack": "fgsm_center_mask",
             "epsilon": self._impl.epsilon,
             "radius_fraction": self._impl.radius_fraction,
+            "gradient_path": self._impl.used_path,
             **self._objective.to_dict(),
         }

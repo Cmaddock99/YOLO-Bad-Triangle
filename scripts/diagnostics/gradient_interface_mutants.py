@@ -30,10 +30,10 @@ HOOK = "src/lab/fortify/head_logits.py"
 MUTANTS = {  # name: (file, exact old text, new text)
     "subclass heads accepted": (
         GRAD,
-        "if type(head) is not Detect:",
-        "if not isinstance(head, Detect):",
+        "if type(head) is not self.head_class:",
+        "if not isinstance(head, self.head_class):",
     ),
-    "any head accepted": (GRAD, "if type(head) is not Detect:", "if False:"),
+    "any head accepted": (GRAD, "if type(head) is not self.head_class:", "if False:"),
     "stock check off": (GRAD, "if not gap <= STOCK_TOL:", "if False:"),
     "stock check far too loose": (GRAD, "STOCK_TOL = 1e-3", "STOCK_TOL = 1e3"),
     "stock check reads the other branch": (GRAD, 'preds["one2one"] if', 'preds["one2many"] if'),
@@ -64,11 +64,40 @@ MUTANTS = {  # name: (file, exact old text, new text)
         "ClassScores(logits=logits.sigmoid(),",
     ),
     "centres shifted": (GRAD, "centers=centers)", "centers=centers + 0.5)"),
+    "world: probabilities instead of logits": (
+        GRAD,
+        'logits = side["scores"]',
+        'logits = side["scores"].sigmoid()',
+    ),
+    "world: logits detached": (GRAD, 'side["scores"]', 'side["scores"].detach()'),
+    "world: not compared with the report": (
+        GRAD,
+        "        _check_gap(logits.sigmoid(), reported[:, 4:])\n",
+        "",
+    ),
+    "world: compared with the wrong rows": (GRAD, "reported[:, 4:]", "reported[:, 3:-1]"),
+    "world: centres with height and width swapped": (
+        GRAD,
+        "int(x.shape[-2]), int(x.shape[-1])",
+        "int(x.shape[-1]), int(x.shape[-2])",
+    ),
+    "world: read as a plain head": (
+        GRAD,
+        "WorldDetectScores(model) if world else",
+        "DetectHeadScores(model) if world else",
+    ),
+    "stock comparison skipped": (GRAD, "        _check_gap(logits, self._stock)\n", ""),
+    "batch norm guard does nothing": (
+        GRAD,
+        "output.register_hook(torch.Tensor.contiguous)",
+        "pass",
+    ),
+    "batch norm guard off for scores": (GRAD, "        guard_batch_norms(model)\n", ""),
     "stock hook left on": (GRAD, "            handle.remove()", "            pass"),
     "gradient path on the shared model": (
         YOLO,
-        "model = YOLO(normalize_model_path(self.model)).model",
-        "self._ensure_loaded(); model = self._model.model",
+        "model: Any = YOLO(normalize_model_path(self.model)).model",
+        "self._ensure_loaded(); model: Any = self._model.model",
     ),
     "copy left in train mode": (
         YOLO,
@@ -80,7 +109,7 @@ MUTANTS = {  # name: (file, exact old text, new text)
     "copy built by load()": (
         YOLO,
         "        self._grad = None\n",
-        "        self._grad = DetectHeadScores(self._model.model)\n",
+        "        self._grad = build_head_scores(network)\n",
     ),
     "default returns nothing": (BASE, "        raise GradientsUnavailable(", "        return ("),
     "hook takes the wrong branch": (
@@ -103,7 +132,13 @@ def run(name: str, change: tuple[str, str, str] | None, threads: int) -> tuple[s
         (work / "tests").mkdir()
         for rel in (TEST, "tests/conftest.py", "pyproject.toml"):
             shutil.copy(ROOT / rel, work / rel)
-        for rel in ("yolo26n.pt", "yolov8n.pt", "inria/val100", "coco/person_val150"):
+        for rel in (
+            "yolo26n.pt",
+            "yolov8n.pt",
+            "yolov8s-worldv2.pt",
+            "inria/val100",
+            "coco/person_val150",
+        ):
             (work / rel).parent.mkdir(parents=True, exist_ok=True)
             (work / rel).symlink_to((ROOT / rel).resolve())
         if change:

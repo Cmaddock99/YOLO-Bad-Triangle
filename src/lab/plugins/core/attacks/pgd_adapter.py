@@ -14,7 +14,7 @@ from lab.attacks.base_attack import BaseAttack
 from lab.attacks.framework_registry import register_attack_plugin
 from lab.attacks.objective import AttackObjective
 from lab.config.contracts import ATTACK_OBJECTIVE_UNTARGETED, PIXEL_MAX
-from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
+from lab.plugins.core.attacks.fgsm_adapter import GRADIENT_LEGACY, FGSMAttack
 
 LOGGER = logging.getLogger(__name__)
 
@@ -61,8 +61,9 @@ class PGDAttack(FGSMAttack):
         restarts: int = 1,
         *,
         objective: AttackObjective | None = None,
+        gradient_path: str = GRADIENT_LEGACY,
     ) -> None:
-        super().__init__(epsilon=epsilon, objective=objective)
+        super().__init__(epsilon=epsilon, objective=objective, gradient_path=gradient_path)
         self.epsilon = _validate_finite_range(
             "epsilon",
             self.epsilon,
@@ -174,8 +175,7 @@ class PGDAttack(FGSMAttack):
                 x_adv = x_adv.detach().requires_grad_(True)
                 torch_model.zero_grad(set_to_none=True)
                 with torch.inference_mode(False), torch.enable_grad():
-                    outputs = torch_model(x_adv)
-                    loss = self._compute_loss(outputs, image=x_adv, target=target)
+                    loss = self._loss_at(x_adv, model=model, torch_model=torch_model, target=target)
                     loss.backward()
                 if x_adv.grad is None:
                     raise RuntimeError("PGD failed: gradients are unavailable.")
@@ -201,11 +201,8 @@ class PGDAttack(FGSMAttack):
 
             with torch.inference_mode(False), torch.enable_grad():
                 final = x_adv.detach().requires_grad_(True)
-                outputs = torch_model(final)
-                final_loss = self._compute_loss(
-                    outputs,
-                    image=final,
-                    target=target,
+                final_loss = self._loss_at(
+                    final, model=model, torch_model=torch_model, target=target
                 ).detach()
             if best_loss is None or final_loss.item() > best_loss.item():
                 best_loss = final_loss
@@ -230,6 +227,7 @@ class PGDAttackAdapter(BaseAttack):
     target_class: int | None = None
     preserve_weight: float = 0.25
     attack_roi: tuple[float, float, float, float] | list[float] | str | None = None
+    gradient_path: str = GRADIENT_LEGACY
     name: str = "pgd_adapter"
     _impl: PGDAttack = field(init=False, repr=False)
     _objective: AttackObjective = field(init=False, repr=False)
@@ -248,14 +246,13 @@ class PGDAttackAdapter(BaseAttack):
             random_start=self.random_start,
             restarts=self.restarts,
             objective=self._objective,
+            gradient_path=self.gradient_path,
         )
 
     @staticmethod
     def _resolve_model(model: Any | None) -> Any:
         if model is None:
-            raise ValueError(
-                "PGD framework plugin requires a model for gradient computation."
-            )
+            raise ValueError("PGD framework plugin requires a model for gradient computation.")
         return model
 
     @staticmethod
@@ -265,9 +262,11 @@ class PGDAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(
@@ -294,5 +293,6 @@ class PGDAttackAdapter(BaseAttack):
             "steps": self._impl.steps,
             "random_start": self._impl.random_start,
             "restarts": self._impl.restarts,
+            "gradient_path": self._impl.used_path,
             **self._objective.to_dict(),
         }

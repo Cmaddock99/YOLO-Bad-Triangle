@@ -21,15 +21,44 @@ from lab.config.contracts import (
 
 LOGGER = logging.getLogger(__name__)
 
+GRADIENT_LEGACY = "legacy"
+GRADIENT_SCORES = "scores"
+GRADIENT_PATHS = (GRADIENT_LEGACY, GRADIENT_SCORES)
+
 
 class FGSMAttack:
-    """Core FGSM gradient-based attack (no legacy base)."""
+    """Core FGSM gradient-based attack (no legacy base).
 
-    def __init__(self, epsilon: float = 0.01, *, objective: AttackObjective | None = None):
+    ``gradient_path`` picks where the loss gets its numbers:
+
+    - ``legacy`` (default): the raw output of the ultralytics model. Fine on YOLOv8 and YOLO11. On an
+      end-to-end model (YOLO26) the reported detections carry no gradient, so the loss reads the
+      model's side outputs instead and can miss them; a warning says so. The two class goals (hide
+      a class, turn into a class) have no legacy loss there at all, so they take ``scores``.
+    - ``scores``: ``BaseModel.scores``, the confidences the detector reports, with gradients. The
+      loss formulas are the same, so on YOLOv8 both paths take the same step.
+
+    ``used_path`` is the path the last loss really took; the run record reports that one.
+    """
+
+    def __init__(
+        self,
+        epsilon: float = 0.01,
+        *,
+        objective: AttackObjective | None = None,
+        gradient_path: str = GRADIENT_LEGACY,
+    ):
         self.epsilon = float(epsilon)
         if self.epsilon <= 0.0:
             raise ValueError("epsilon must be > 0.")
         self.objective = objective or AttackObjective()
+        if gradient_path not in GRADIENT_PATHS:
+            raise ValueError(
+                f"gradient_path must be one of {GRADIENT_PATHS}, got {gradient_path!r}"
+            )
+        self.gradient_path = gradient_path
+        self.used_path = gradient_path
+        self._warned_end2end = False
         LOGGER.info("FGSM attack initialized (epsilon=%s)", self.epsilon)
 
     @staticmethod
@@ -58,6 +87,98 @@ class FGSMAttack:
         if not isinstance(torch_model, torch.nn.Module):
             raise TypeError("FGSMAttack requires a torch.nn.Module-compatible model.")
         return torch_model
+
+    @staticmethod
+    def _is_end2end(torch_model: Any) -> bool:
+        layers = getattr(torch_model, "model", None)
+        head = layers[-1] if isinstance(layers, torch.nn.Sequential) and len(layers) else None
+        return bool(getattr(head, "end2end", False))
+
+    def _path_for(self, model: Any, torch_model: Any) -> str:
+        """The path this objective takes on this model.
+
+        The legacy loss reads class scores from the first raw output. An end-to-end model puts its
+        final detections there (300 rows, no gradient), so a class goal has nothing to follow: it
+        takes the scores the detector reports instead."""
+        if (
+            self.gradient_path != GRADIENT_LEGACY
+            or self.objective.mode == ATTACK_OBJECTIVE_UNTARGETED
+            or not self._is_end2end(torch_model)
+        ):
+            return self.gradient_path
+        if not callable(getattr(model, "scores", None)):
+            raise TypeError(
+                "a class goal on an end-to-end model (YOLO26) needs a model plugin with scores(), "
+                f"got {type(model).__name__}"
+            )
+        if not self._warned_end2end:
+            self._warned_end2end = True
+            LOGGER.warning(
+                "%s: this is an end-to-end model (YOLO26), where the legacy loss has no class scores. "
+                "The goal '%s' follows the scores the detector reports (gradient_path='scores').",
+                type(self).__name__,
+                self.objective.mode,
+            )
+        return GRADIENT_SCORES
+
+    def _warn_if_end2end(self, torch_model: Any) -> None:
+        """Say once that the legacy loss can't see this model's detections."""
+        if self._warned_end2end or not self._is_end2end(torch_model):
+            return
+        self._warned_end2end = True
+        LOGGER.warning(
+            "%s: this is an end-to-end model (YOLO26). The legacy loss gets no gradient from the "
+            "detections it reports, only from side outputs, so a weak result here says nothing about "
+            "the model. FGSM, PGD and EOT-PGD can use gradient_path='scores'.",
+            type(self).__name__,
+        )
+
+    def _loss_at(
+        self,
+        x: torch.Tensor,
+        *,
+        model: Any,
+        torch_model: torch.nn.Module,
+        target: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """The loss to climb at ``x``, through the chosen gradient path."""
+        self.used_path = (
+            self.gradient_path if target is not None else self._path_for(model, torch_model)
+        )
+        if self.used_path == GRADIENT_LEGACY:
+            self._warn_if_end2end(torch_model)
+            return self._compute_loss(torch_model(x), image=x, target=target)
+        if target is not None:
+            raise ValueError(
+                "target= compares raw model outputs, so it needs gradient_path='legacy'"
+            )
+        return self._scores_loss(x, model)
+
+    def _scores_loss(self, x: torch.Tensor, model: Any) -> torch.Tensor:
+        scores = getattr(model, "scores", None)
+        if not callable(scores):
+            raise TypeError(
+                f"gradient_path='scores' needs a model plugin with scores(), got {type(model).__name__}"
+            )
+        return self._confidence_loss(torch.sigmoid(scores(x).logits.float()))
+
+    def _confidence_loss(self, conf: torch.Tensor) -> torch.Tensor:
+        """The three objectives of ``_compute_loss``, on class confidences (B, nc, A)."""
+        if self.objective.mode == ATTACK_OBJECTIVE_UNTARGETED:
+            return -self._topk_mean(conf.amax(dim=1))
+        classes = int(conf.shape[1])
+        target_class = int(self.objective.target_class or 0)
+        if not 0 <= target_class < classes:
+            raise ValueError(f"target_class {target_class} out of range for {classes} classes")
+        wanted = conf[:, target_class].mean()
+        if self.objective.mode == ATTACK_OBJECTIVE_TARGET_CLASS:
+            return wanted
+        if self.objective.mode == ATTACK_OBJECTIVE_CLASS_HIDE:
+            if classes == 1:
+                return -wanted
+            others = conf[:, [c for c in range(classes) if c != target_class]].mean()
+            return -wanted + self.objective.preserve_weight * others
+        raise ValueError(f"Unsupported objective mode: {self.objective.mode}")
 
     def _compute_loss(
         self,
@@ -215,8 +336,7 @@ class FGSMAttack:
 
         torch_model.zero_grad(set_to_none=True)
         with torch.inference_mode(False), torch.enable_grad():
-            outputs = torch_model(image)
-            loss = self._compute_loss(outputs, image=image, target=target)
+            loss = self._loss_at(image, model=model, torch_model=torch_model, target=target)
             loss.backward()
 
         if image.grad is None:
@@ -248,6 +368,7 @@ class FGSMAttackAdapter(BaseAttack):
     target_class: int | None = None
     preserve_weight: float = 0.25
     attack_roi: tuple[float, float, float, float] | list[float] | str | None = None
+    gradient_path: str = GRADIENT_LEGACY
     name: str = "fgsm_adapter"
     _impl: FGSMAttack = field(init=False, repr=False)
     _objective: AttackObjective = field(init=False, repr=False)
@@ -259,7 +380,9 @@ class FGSMAttackAdapter(BaseAttack):
             preserve_weight=self.preserve_weight,
             attack_roi=self.attack_roi,
         )
-        self._impl = FGSMAttack(epsilon=self.epsilon, objective=self._objective)
+        self._impl = FGSMAttack(
+            epsilon=self.epsilon, objective=self._objective, gradient_path=self.gradient_path
+        )
 
     @staticmethod
     def _resolve_model(model: Any | None) -> Any:
@@ -295,5 +418,6 @@ class FGSMAttackAdapter(BaseAttack):
         return attacked, {
             "attack": "fgsm",
             "epsilon": self._impl.epsilon,
+            "gradient_path": self._impl.used_path,
             **self._objective.to_dict(),
         }

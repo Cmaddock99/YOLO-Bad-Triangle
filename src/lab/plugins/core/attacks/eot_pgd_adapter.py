@@ -12,6 +12,7 @@ from lab.attacks.eot_pgd import EOTPGDAttack
 from lab.attacks.framework_registry import register_attack_plugin
 from lab.attacks.objective import AttackObjective
 from lab.config.contracts import ATTACK_OBJECTIVE_UNTARGETED, PIXEL_MAX
+from lab.plugins.core.attacks.fgsm_adapter import GRADIENT_LEGACY
 
 
 @dataclass
@@ -32,6 +33,7 @@ class EOTPGDAttackAdapter(BaseAttack):
     target_class: int | None = None
     preserve_weight: float = 0.25
     attack_roi: tuple[float, float, float, float] | list[float] | str | None = None
+    gradient_path: str = GRADIENT_LEGACY
     name: str = "eot_pgd_adapter"
     _impl: EOTPGDAttack = field(init=False, repr=False)
     _objective: AttackObjective = field(init=False, repr=False)
@@ -50,6 +52,7 @@ class EOTPGDAttackAdapter(BaseAttack):
             random_start=self.random_start,
             restarts=self.restarts,
             objective=self._objective,
+            gradient_path=self.gradient_path,
             eot_samples=self.eot_samples,
             scale_jitter=self.scale_jitter,
             translate_frac=self.translate_frac,
@@ -71,9 +74,11 @@ class EOTPGDAttackAdapter(BaseAttack):
 
     @staticmethod
     def _tensor_to_image(tensor: torch.Tensor) -> np.ndarray:
-        rgb = np.rint(
-            tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX
-        ).clip(0, 255).astype(np.uint8)
+        rgb = (
+            np.rint(tensor.squeeze(0).permute(1, 2, 0).cpu().numpy() * PIXEL_MAX)
+            .clip(0, 255)
+            .astype(np.uint8)
+        )
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     def apply(
@@ -100,6 +105,7 @@ class EOTPGDAttackAdapter(BaseAttack):
             "steps": self._impl.steps,
             "random_start": self._impl.random_start,
             "restarts": self._impl.restarts,
+            "gradient_path": self._impl.used_path,
             "eot_samples": self._impl.eot_samples,
             "scale_jitter": self._impl.scale_jitter,
             "translate_frac": self._impl.translate_frac,

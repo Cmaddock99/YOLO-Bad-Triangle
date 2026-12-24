@@ -18,7 +18,7 @@ from lab.config.contracts import (
     ATTACK_OBJECTIVE_UNTARGETED,
     PIXEL_MAX,
 )
-from lab.plugins.core.attacks.fgsm_adapter import FGSMAttack
+from lab.plugins.core.attacks.fgsm_adapter import GRADIENT_SCORES, FGSMAttack
 
 LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +92,14 @@ class DeepFoolAttack(FGSMAttack):
     ) -> torch.Tensor:
         del target
         torch_model = self._resolve_torch_model(model)
+        if self.objective.mode == ATTACK_OBJECTIVE_TARGET_CLASS and self._is_end2end(torch_model):
+            # its value for this goal is negative from the start, so the loop below stops at step 0
+            raise ValueError(
+                "DeepFool can't turn detections into a class: it would hand the picture back "
+                "unchanged. Use FGSM or PGD for that goal."
+            )
+        self.used_path = self._path_for(model, torch_model)
+        self._warn_if_end2end(torch_model)
 
         if image.device.type in {"cpu", "mps"}:
             device = image.device
@@ -118,8 +126,11 @@ class DeepFoolAttack(FGSMAttack):
             x_hat = torch.clamp(x0 + r_total, 0.0, 1.0).detach().requires_grad_(True)
             torch_model.zero_grad(set_to_none=True)
             with torch.inference_mode(False), torch.enable_grad():
-                outputs = torch_model(x_hat)
-                f_val = self._detection_confidence(outputs)
+                f_val = (
+                    -self._scores_loss(x_hat, model)
+                    if self.used_path == GRADIENT_SCORES
+                    else self._detection_confidence(torch_model(x_hat))
+                )
                 if f_val is None:
                     break
                 f_val.backward()
@@ -217,5 +228,6 @@ class DeepFoolAttackAdapter(BaseAttack):
             "epsilon": self._impl.epsilon,
             "steps": self._impl.steps,
             "overshoot": self._impl.overshoot,
+            "gradient_path": self._impl.used_path,
             **self._objective.to_dict(),
         }

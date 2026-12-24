@@ -13,7 +13,12 @@ from lab.eval.prediction_adapter import normalize_ultralytics_result
 from lab.eval.prediction_schema import PredictionRecord
 from lab.models.base_model import BaseModel
 from lab.models.framework_registry import register_model
-from lab.models.gradients import ClassScores, DetectHeadScores
+from lab.models.gradients import (
+    ClassScores,
+    HeadScores,
+    build_head_scores,
+    guard_batch_norms,
+)
 from lab.models.model_utils import model_label_from_path, normalize_model_path
 
 #: Photos per forward pass when the config's ``predict.batch`` isn't set. Ultralytics runs a list
@@ -39,12 +44,14 @@ class YOLOModelAdapter(BaseModel):
     name: str = "yolo_adapter"
     _model: YOLO = field(init=False, repr=False)
     _model_label: str = field(init=False, repr=False)
-    _grad: DetectHeadScores | None = field(init=False, repr=False, default=None)
+    _grad: HeadScores | None = field(init=False, repr=False, default=None)
 
     def load(self) -> None:
         model_path = normalize_model_path(self.model)
         self._model_label = model_label_from_path(model_path)
         self._model = YOLO(model_path)
+        network: Any = self._model.model
+        guard_batch_norms(network)  # attacks with their own loss backpropagate through this copy
         self._grad = None
 
     def _ensure_loaded(self) -> None:
@@ -56,7 +63,7 @@ class YOLOModelAdapter(BaseModel):
         the weights: ``predict`` fuses the shared model in place, which shifts its logits slightly."""
         if self._grad is None:
             model: Any = YOLO(normalize_model_path(self.model)).model  # typed str | Module there
-            self._grad = DetectHeadScores(model.eval().requires_grad_(False))
+            self._grad = build_head_scores(model.eval().requires_grad_(False))
         self._grad.model.to(x.device)
         return self._grad(x)
 

@@ -211,6 +211,7 @@ class CWAttackAdapter(BaseAttack):
         del kwargs
         resolved_model = self._resolve_model(model)
         torch_model = self._impl._resolve_torch_model(resolved_model)
+        self._impl._warn_if_end2end(torch_model)
 
         if self.device == "cpu":
             device = torch.device("cpu")

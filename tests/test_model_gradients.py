@@ -7,15 +7,29 @@ import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import cv2
 import numpy as np
 import pytest
 import torch
-from ultralytics.nn.modules.head import Detect, RTDETRDecoder, Segment, WorldDetect, v10Detect
+from ultralytics.nn.modules.head import (
+    Detect,
+    RTDETRDecoder,
+    Segment,
+    WorldDetect,
+    YOLOEDetect,
+    v10Detect,
+)
 
 import lab.plugins.core.models.yolo_adapter as yolo_adapter
-from lab.models.gradients import DetectHeadScores, GradientsUnavailable
+from lab.models.gradients import (
+    DetectHeadScores,
+    GradientsUnavailable,
+    WorldDetectScores,
+    build_head_scores,
+    guard_batch_norms,
+)
 from lab.plugins.core.models.yolo_adapter import YOLOModelAdapter
 from lab.plugins.extra.models.torchvision_adapter import FasterRCNNAdapter
 
@@ -25,16 +39,18 @@ AP_TRAINER = Path(
 ).expanduser()
 PRACTICE = (ROOT / "inria/val100", ROOT / "coco/person_val150")  # practice sets only
 MODELS = ("yolo26n.pt", "yolov8n.pt")
+WORLD = "yolov8s-worldv2.pt"
 needs_models = pytest.mark.skipif(
     not all((ROOT / m).is_file() for m in MODELS), reason="yolo26n.pt / yolov8n.pt not present"
 )
+needs_world = pytest.mark.skipif(not (ROOT / WORLD).is_file(), reason=f"{WORLD} not present")
 needs_parity_data = pytest.mark.skipif(
     not AP_TRAINER.is_file() or not all((p / "images").is_dir() for p in PRACTICE),
     reason="Adversarial_Patch's universal_patch.py or the practice sets are not present",
 )
 
 
-@pytest.fixture(scope="module", params=MODELS)
+@pytest.fixture(scope="module", params=[*MODELS, pytest.param(WORLD, marks=needs_world)])
 def adapter(request: pytest.FixtureRequest) -> YOLOModelAdapter:
     return YOLOModelAdapter(model=str(ROOT / request.param))
 
@@ -54,7 +70,9 @@ def _load_ap():
 
 @needs_models
 @needs_parity_data
-def test_logits_centers_and_gradients_equal_the_patch_trainers_handle(adapter) -> None:
+@pytest.mark.parametrize("name", MODELS)  # the trainer's handle can't read YOLO-World
+def test_logits_centers_and_gradients_equal_the_patch_trainers_handle(name: str) -> None:
+    adapter = YOLOModelAdapter(model=str(ROOT / name))
     ap = _load_ap()
     handle = ap.Handle(str(adapter.model), "cpu")
     for folder in PRACTICE:
@@ -93,7 +111,7 @@ def test_scores_are_the_confidences_the_stock_detector_reports(adapter) -> None:
 def test_gradient_matches_a_finite_difference(adapter) -> None:
     from ultralytics import YOLO
 
-    scores = DetectHeadScores(YOLO(str(adapter.model)).model.eval().double())
+    scores = build_head_scores(YOLO(str(adapter.model)).model.eval().double())
     x = _noise().double() * 0.8 + 0.1
     direction = torch.randn(x.shape, generator=torch.Generator().manual_seed(2), dtype=torch.double)
 
@@ -107,6 +125,72 @@ def test_gradient_matches_a_finite_difference(adapter) -> None:
     numeric = float(loss(x + step * direction) - loss(x - step * direction)) / (2 * step)
     assert abs(slope) > 1e-3
     assert slope == pytest.approx(numeric, rel=1e-4)
+
+
+def _world_photo(folder: Path) -> np.ndarray:
+    """A practice photo as RGB, 320 high and 256 wide: not square, so swapped axes show up."""
+    path = sorted((folder / "images").iterdir())[0]
+    return cv2.resize(cv2.imread(str(path)), (256, 320), interpolation=cv2.INTER_AREA)[:, :, ::-1]
+
+
+def _batch(rgb: np.ndarray) -> torch.Tensor:
+    return torch.from_numpy(rgb.copy()).permute(2, 0, 1)[None].float() / 255
+
+
+@needs_world
+def test_yolo_world_gradient_and_centers_are_the_stock_detectors() -> None:
+    from ultralytics import YOLO
+
+    adapter = YOLOModelAdapter(model=str(ROOT / WORLD))
+    stock = YOLO(str(ROOT / WORLD)).model.eval()
+    for folder in PRACTICE:
+        x = _batch(_world_photo(folder))
+        stock_x, our_x = x.clone().requires_grad_(True), x.clone().requires_grad_(True)
+        # the photo twice, reading the first: for a batch of one the stock gradient itself is wrong
+        reported = stock(torch.cat([stock_x, x]))[0][:1, 4:]
+        ours = adapter.scores(our_x)
+        # every reported confidence counts, with random weights
+        weights = torch.randn(reported.shape, generator=torch.Generator().manual_seed(1))
+        (reported * weights).sum().backward()
+        (ours.logits.sigmoid() * weights).sum().backward()
+        largest = float(stock_x.grad.abs().max())
+        assert largest > 0
+        assert torch.allclose(our_x.grad, stock_x.grad, rtol=0, atol=1e-3 * largest)
+        head = stock.model[-1]
+        assert torch.equal(ours.centers, (head.anchors * head.strides).T)
+
+
+def test_guarded_batch_norm_has_the_right_gradient_for_one_image() -> None:
+    """Plain PyTorch, no weights: in eval mode a batch norm is one scale per channel, so the exact
+    gradient is known. Without the guard torch 2.5.1 is off by more than the gradient's own size."""
+    make = torch.Generator().manual_seed(0)
+    norm = torch.nn.BatchNorm2d(8).double().eval()
+    norm.running_var.copy_(torch.linspace(0.01, 0.1, 8))
+    guard_batch_norms(norm)
+    for batch in (1, 2):
+        x = torch.randn(batch, 8, 5, 6, generator=make, dtype=torch.double, requires_grad=True)
+        text = torch.randn(batch, 3, 8, generator=make, dtype=torch.double)
+        weights = torch.randn(batch, 3, 5, 6, generator=make, dtype=torch.double)
+        (torch.einsum("bchw,bkc->bkhw", norm(x), text) * weights).sum().backward()
+        scale = 1 / (norm.running_var + norm.eps).sqrt()
+        exact = torch.einsum("bkhw,bkc->bchw", weights, text) * scale[None, :, None, None]
+        assert torch.allclose(x.grad, exact)
+
+
+@needs_world
+def test_yolo_world_class_0_is_the_person_predict_reports(tmp_path: Path) -> None:
+    rgb = _world_photo(PRACTICE[1])
+    cv2.imwrite(str(tmp_path / "p.png"), rgb[:, :, ::-1])
+    model = YOLOModelAdapter(model=str(ROOT / WORLD))
+    found = model.predict([tmp_path / "p.png"], imgsz=320, conf=0.05, verbose=False)[0]
+    people = [i for i, c in enumerate(found["class_ids"]) if c == 0]
+    best = max(people, key=lambda i: found["scores"][i])
+    out = model.scores(_batch(rgb))
+    top = int(out.logits[0, 0].argmax())
+    assert float(out.logits[0, 0, top].sigmoid()) == pytest.approx(found["scores"][best], abs=1e-3)
+    x1, y1, x2, y2 = found["boxes"][best]
+    x, y = out.centers[top].tolist()
+    assert x1 < x < x2 and y1 < y < y2
 
 
 @needs_models
@@ -149,12 +233,24 @@ class _OneHead(torch.nn.Module):
         self.model = torch.nn.ModuleList([head])
 
 
-@pytest.mark.parametrize("head_class", [WorldDetect, RTDETRDecoder, v10Detect, Segment])
-def test_refuses_heads_it_does_not_know(head_class: type) -> None:
+def _only(head_class: type) -> _OneHead:
     head = head_class.__new__(head_class)
     torch.nn.Module.__init__(head)
-    with pytest.raises(GradientsUnavailable, match=head_class.__name__):
-        DetectHeadScores(_OneHead(head))
+    return _OneHead(head)
+
+
+@pytest.mark.parametrize("head_class", [RTDETRDecoder, v10Detect, Segment, YOLOEDetect])
+def test_refuses_heads_it_does_not_know(head_class: type) -> None:
+    for build in (build_head_scores, DetectHeadScores, WorldDetectScores):
+        with pytest.raises(GradientsUnavailable, match=head_class.__name__):
+            build(_only(head_class))
+
+
+def test_each_class_takes_only_its_own_head() -> None:
+    with pytest.raises(GradientsUnavailable, match="WorldDetect head"):
+        DetectHeadScores(_only(WorldDetect))
+    with pytest.raises(GradientsUnavailable, match="Detect head"):
+        WorldDetectScores(_only(Detect))
 
 
 def test_models_without_a_gradient_path_refuse() -> None:
@@ -182,15 +278,16 @@ def test_refuses_bad_input(adapter, bad: torch.Tensor, message: str) -> None:
         adapter.scores(bad)
 
 
-def _fresh_scores() -> DetectHeadScores:
+def _fresh_scores(name: str = "yolo26n.pt") -> Any:
     from ultralytics import YOLO
 
-    return DetectHeadScores(YOLO(str(ROOT / "yolo26n.pt")).model.eval())
+    return build_head_scores(YOLO(str(ROOT / name)).model.eval())
 
 
 @needs_models
-def test_refuses_train_mode() -> None:
-    scores = _fresh_scores()
+@pytest.mark.parametrize("name", ["yolo26n.pt", pytest.param(WORLD, marks=needs_world)])
+def test_refuses_train_mode(name: str) -> None:
+    scores = _fresh_scores(name)
     scores.model.model[1].train()  # one block is enough to change BatchNorm
     with pytest.raises(GradientsUnavailable, match="train mode"):
         scores(_noise())
@@ -218,3 +315,28 @@ def test_refuses_logits_without_a_gradient(monkeypatch: pytest.MonkeyPatch) -> N
     with torch.no_grad():  # a gradient-free attack may still ask for the values
         assert scores(_noise().requires_grad_(True)).logits.shape[1] == 80
     assert not scores.head._forward_hooks and not scores.head._forward_pre_hooks
+
+
+@needs_world
+def test_yolo_world_refuses_scores_it_did_not_report_or_without_a_gradient(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scores = _fresh_scores(WORLD)
+    scores.model.requires_grad_(False)
+    stock = scores.model.forward
+
+    def side_scores(change: Any) -> None:
+        def forward(x: torch.Tensor) -> tuple:
+            reported, side = stock(x)
+            return reported, {**side, "scores": change(side["scores"])}
+
+        monkeypatch.setattr(scores.model, "forward", forward)
+
+    side_scores(lambda s: s + 0.5)
+    with pytest.raises(GradientsUnavailable, match="differ from the stock"):
+        scores(_noise() * 0.5)
+    side_scores(lambda s: s.detach())
+    with pytest.raises(GradientsUnavailable, match="no gradient"):
+        scores(_noise().requires_grad_(True))
+    with torch.no_grad():  # a gradient-free attack may still ask for the values
+        assert scores(_noise().requires_grad_(True)).logits.shape[1] == 80
