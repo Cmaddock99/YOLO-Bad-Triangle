@@ -18,7 +18,7 @@ Both studies are measured under version 3 of the [scoring protocol](../ADAPTIVE_
 - **The rules weren't written blind.** Both models had already been scored on the practice photos against older patches. That is why the lead-model rule says which model it expects to win. What didn't exist yet: any new attack run or repair for these two studies.
 - **The exam photos (`oi_exam600`) were picked and locked before publication.** They were drawn in a seeded random order. An AI assistant looked at them and passed over 30, mostly photos with one label box around a whole group. No model has been scored on them. The list of their checksums has SHA-256 `00dad55717f99140d394ec0c3cd1c935d929d56c0e4d8f081ab897c26ce7944e`, so a later swap would show.
 
-**Changes:** a fixed rule is never edited. Anything that has to change is added as a dated note at the end of its file, so the text above the note stays as it was.
+**Changes:** a fixed rule is never edited. Anything that has to change is added as a dated note at the end of its file, so the text above the note stays as it was. `lead_v1` has had a note since 2026-12-26; the text above the note still has the checksum in the table.
 
 **About these copies:** the two rules and the protocol are byte for byte the working files. In the settings file, two folder paths were shortened. The program that runs the rounds (`scripts/run_rounds.py`) and the hardened models weren't public then. Since December 2026 `w30_b80` and the patch `r3_20k` are, in the release [`check-w30_b80-coco150`](https://github.com/Cmaddock99/YOLO-Bad-Triangle/releases/tag/check-w30_b80-coco150); their checksums are the ones in the settings file.
 
